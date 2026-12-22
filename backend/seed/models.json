@@ -1,0 +1,338 @@
+[
+  {
+    "code": "HT101K",
+    "material": "Memory Foam",
+    "nameEn": "Baby Pillow",
+    "nameAr": "مخدة اطفال"
+  },
+  {
+    "code": "HT101KM",
+    "material": "Memory Foam",
+    "nameEn": "Baby Pillow - Mickey",
+    "nameAr": "مخدة اطفال - ميكي"
+  },
+  {
+    "code": "HT101L",
+    "material": "Memory Foam",
+    "nameEn": "Large Contour Pillow",
+    "nameAr": "مخدة كونتور كبيرة"
+  },
+  {
+    "code": "HT101M",
+    "material": "Memory Foam",
+    "nameEn": "Med Contour Pillow",
+    "nameAr": "مخدة كونتور وسط"
+  },
+  {
+    "code": "HT101S",
+    "material": "Memory Foam",
+    "nameEn": "Small Contour Pillow",
+    "nameAr": "مخدة كونتور صغير"
+  },
+  {
+    "code": "HT102",
+    "material": "Memory Foam",
+    "nameEn": "Classic Pillow",
+    "nameAr": "مخدة كلاسيك"
+  },
+  {
+    "code": "HT103",
+    "material": "Foam",
+    "nameEn": "Large Slope Pillow",
+    "nameAr": "وسادة منحدر كبير"
+  },
+  {
+    "code": "HT103D",
+    "material": "Foam",
+    "nameEn": "Multi-Usage Slope Pillow",
+    "nameAr": "منحدر متعدد الاستخدامات"
+  },
+  {
+    "code": "HT103K",
+    "material": "Foam",
+    "nameEn": "Small Slope Pillow",
+    "nameAr": "وسادة منحدر صغير"
+  },
+  {
+    "code": "HT103KD",
+    "material": "Foam",
+    "nameEn": "Newborn Slope Pillow",
+    "nameAr": "وسادة مائلة لحديثى الولادة"
+  },
+  {
+    "code": "HT104",
+    "material": "Memory Foam",
+    "nameEn": "Large Upgraded Pillow",
+    "nameAr": "المطورة الكبيرة"
+  },
+  {
+    "code": "HT105J",
+    "material": "Micro Fiber",
+    "nameEn": "Pregnancy Pillow J-shape",
+    "nameAr": "مخدة حوامل (فايبر حبيبات حشو)"
+  },
+  {
+    "code": "HT105U",
+    "material": "Micro Fiber",
+    "nameEn": "Pregnancy Pillow U-shape",
+    "nameAr": "مخدة حوامل (فايبر حبيبات حشو)"
+  },
+  {
+    "code": "HT106",
+    "material": "Memory Foam",
+    "nameEn": "Anti-Wrinkle Pillow",
+    "nameAr": "مخدة مضادة للتجاعيد"
+  },
+  {
+    "code": "HT401",
+    "material": "Memory Foam",
+    "nameEn": "Travel Neck",
+    "nameAr": "رقبة سفر كلاسيك"
+  },
+  {
+    "code": "HT402",
+    "material": "Memory Foam",
+    "nameEn": "High Travel Neck",
+    "nameAr": "رقبة سفر"
+  },
+  {
+    "code": "HTG101L",
+    "material": "Memory Foam",
+    "nameEn": "Large Contour Pillow Gel",
+    "nameAr": "مخدة كونتور كبيرة جل"
+  },
+  {
+    "code": "HTG101M",
+    "material": "Memory Foam",
+    "nameEn": "Contour Pillow Med Gel",
+    "nameAr": "مخدة كونتور وسط جل"
+  },
+  {
+    "code": "HTG102",
+    "material": "Memory Foam",
+    "nameEn": "Classic Gel Pillow",
+    "nameAr": "مخدة كلاسيك جل"
+  },
+  {
+    "code": "HTG104",
+    "material": "Memory Foam",
+    "nameEn": "Large Upgraded Pillow Gel",
+    "nameAr": "مخدة مطورة كبيرة جل"
+  },
+  {
+    "code": "HT201L",
+    "material": "Foam",
+    "nameEn": "Circular Hemorrhoid Seat",
+    "nameAr": "مقعد بواسير كبير دائرى"
+  },
+  {
+    "code": "HT201S",
+    "material": "Foam",
+    "nameEn": "Circular Hemorrhoid Seat",
+    "nameAr": "مقعد بواسير صغير دائرى"
+  },
+  {
+    "code": "HT202",
+    "material": "Memory Foam",
+    "nameEn": "Advanced Hemorrhoid Seat",
+    "nameAr": "مقعد بواسير حديث"
+  },
+  {
+    "code": "HT203",
+    "material": "Foam",
+    "nameEn": "Fistula Seat U-shape",
+    "nameAr": "مقعد ناسور يو"
+  },
+  {
+    "code": "HT203XL",
+    "material": "Foam",
+    "nameEn": "Fistula Seat U-shape Large",
+    "nameAr": "ناسور يو كبير"
+  },
+  {
+    "code": "HT204",
+    "material": "Memory Foam",
+    "nameEn": "Coccyx Seat",
+    "nameAr": "مقعد عصعص"
+  },
+  {
+    "code": "HT205",
+    "material": "Foam",
+    "nameEn": "Square Sheet Seat",
+    "nameAr": "مقعد شيت مربع"
+  },
+  {
+    "code": "HT205XL",
+    "material": "Foam",
+    "nameEn": "Square Sheet Seat XL",
+    "nameAr": "مقعد شيت مربع XL"
+  },
+  {
+    "code": "HT206",
+    "material": "Foam",
+    "nameEn": "Comfort Seat and Backrest",
+    "nameAr": "مقعد ومسند"
+  },
+  {
+    "code": "HT207",
+    "material": "Foam",
+    "nameEn": "Rotating Pillow",
+    "nameAr": "وسادة دوارة"
+  },
+  {
+    "code": "HT208",
+    "material": "Memory Foam",
+    "nameEn": "Comfort Seat",
+    "nameAr": "مقعد مريح"
+  },
+  {
+    "code": "HT209",
+    "material": "Memory Foam",
+    "nameEn": "Advanced Fistula Seat",
+    "nameAr": "مقعد ناسور مطور"
+  },
+  {
+    "code": "HTG209",
+    "material": "Memory Foam",
+    "nameEn": "Advanced Fistula Seat Gel",
+    "nameAr": "ناسور مطور جل"
+  },
+  {
+    "code": "HT210",
+    "material": "Memory Foam",
+    "nameEn": "Alpha Seat",
+    "nameAr": "مقعد الفا"
+  },
+  {
+    "code": "HT211L",
+    "material": "Memory Foam",
+    "nameEn": "Circular Hemorrhoid Seat",
+    "nameAr": "مقعد بواسير كبير دائرى"
+  },
+  {
+    "code": "HT213",
+    "material": "Memory Foam",
+    "nameEn": "Fistula Seat U-shape",
+    "nameAr": "مقعد ناسور يو"
+  },
+  {
+    "code": "HTG213",
+    "material": "Memory Foam",
+    "nameEn": "Fistula Seat U-shape Gel",
+    "nameAr": "مقعد ناسور يو جل"
+  },
+  {
+    "code": "HT213XL",
+    "material": "Memory Foam",
+    "nameEn": "Fistula Seat U-shape XL",
+    "nameAr": "مقعد ناسور يو XL"
+  },
+  {
+    "code": "HT215",
+    "material": "Memory Foam",
+    "nameEn": "Square Sheet Seat",
+    "nameAr": "مقعد شيت مربع"
+  },
+  {
+    "code": "HTG215",
+    "material": "Memory Foam",
+    "nameEn": "Square Sheet Seat Gel",
+    "nameAr": "مقعد شيت مربع جل"
+  },
+  {
+    "code": "HT215XL",
+    "material": "Memory Foam",
+    "nameEn": "Square Sheet Seat XL",
+    "nameAr": "مقعد شيت مربع XL"
+  },
+  {
+    "code": "HT216",
+    "material": "Memory Foam",
+    "nameEn": "Comfort Seat and Backrest",
+    "nameAr": "مقعد ومسند ميمورى"
+  },
+  {
+    "code": "HT230",
+    "material": "Foam",
+    "nameEn": "Wave Seat",
+    "nameAr": "مقعد مموج"
+  },
+  {
+    "code": "HT231",
+    "material": "Foam",
+    "nameEn": "Half Moon Bolster Pillow",
+    "nameAr": "مسند نصف دائرى"
+  },
+  {
+    "code": "RC901",
+    "material": "Foam",
+    "nameEn": "Oval Seat Large",
+    "nameAr": "مقعد بيضاوى كبير"
+  },
+  {
+    "code": "RC902",
+    "material": "Foam",
+    "nameEn": "Oval Seat Small",
+    "nameAr": "مقعد بيضاوى صغير"
+  },
+  {
+    "code": "HT301",
+    "material": "Foam",
+    "nameEn": "Small Backrest (Cold)",
+    "nameAr": "مسند ظهر صغير - كولد"
+  },
+  {
+    "code": "HT302",
+    "material": "Foam",
+    "nameEn": "Medium Backrest (Cold)",
+    "nameAr": "مسند ظهر وسط - كولد"
+  },
+  {
+    "code": "HT303",
+    "material": "Memory Foam",
+    "nameEn": "Large Backrest (Memory)",
+    "nameAr": "مسند ظهر كبير - ميمورى"
+  },
+  {
+    "code": "HT304",
+    "material": "Foam",
+    "nameEn": "Large Backrest (Cold)",
+    "nameAr": "مسند ظهر كبير - كولد"
+  },
+  {
+    "code": "HT306",
+    "material": "Memory Foam",
+    "nameEn": "Headrest Pillow",
+    "nameAr": "مسند رأس للسيارة"
+  },
+  {
+    "code": "HT307",
+    "material": "Memory Foam",
+    "nameEn": "Car Armrest",
+    "nameAr": "مسند ذراع سيارة"
+  },
+  {
+    "code": "HT312",
+    "material": "Memory Foam",
+    "nameEn": "Medium Backrest",
+    "nameAr": "مسند ظهر وسط"
+  },
+  {
+    "code": "HT350",
+    "material": "Memory Foam",
+    "nameEn": "Small Backrest",
+    "nameAr": "مسند ظهر صغير"
+  },
+  {
+    "code": "HT501",
+    "material": "Foam",
+    "nameEn": "Knee Support Pillow",
+    "nameAr": "فاصل بين ركبتين"
+  },
+  {
+    "code": "HT502",
+    "material": "Foam",
+    "nameEn": "Knee Support Pillow (Heart)",
+    "nameAr": "فاصل ركبة (شكل قلب)"
+  }
+]
