@@ -525,6 +525,22 @@
 
     <!-- ==================== TAB 3: END-OF-DAY REPORT ==================== -->
     <section id="pane-report" class="tab-pane hidden space-y-5">
+      <!-- Report Sub-View Switcher (Daily Report vs Daily Archive) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 no-print">
+        <div class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button type="button" data-report-sub="summary" class="report-sub-btn mode-btn active px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+            <span>Daily Report &amp; Charts</span>
+          </button>
+          <button type="button" data-report-sub="archive" class="report-sub-btn mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 transition flex items-center gap-1.5">
+            <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+            <span>Daily Archive (Days &amp; G2/Scrap Reasons)</span>
+            <span id="daily-archive-days-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="report-sub-summary" class="space-y-5">
       <!-- Report Controls Bar -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-wrap items-end justify-between gap-3 no-print">
         <div class="flex flex-wrap items-end gap-3">
@@ -629,6 +645,134 @@
             <tbody id="report-tbody" class="divide-y divide-slate-100"></tbody>
             <tfoot id="report-tfoot" class="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900"></tfoot>
           </table>
+        </div>
+      </div>
+      </div><!-- /report-sub-summary -->
+
+      <!-- Daily Archive Browser Sub-View -->
+      <div id="report-sub-archive" class="hidden space-y-5 no-print">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Left: List of Completed Days -->
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-100 space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="archive" class="w-4 h-4 text-blue-600"></i>
+                  <span>Completed Days</span>
+                </h3>
+                <span id="archive-days-badge" class="text-[11px] font-semibold text-slate-500">0 days</span>
+              </div>
+              <div class="relative">
+                <input type="text" id="daily-archive-search" placeholder="Search date (YYYY-MM-DD) or model..." class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none"></i>
+              </div>
+            </div>
+            <div id="daily-archive-list" class="divide-y divide-slate-100 max-h-[620px] overflow-y-auto"></div>
+          </div>
+
+          <!-- Right: Selected Day Breakdown (Models + G2/Scrap Reasons) -->
+          <div class="lg:col-span-8 space-y-4">
+            <div id="daily-archive-detail-empty" class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">
+              Select a day from the archive on the left to browse every model inspected that day along with all Second Grade (G2) and Scrap (SC) reasons.
+            </div>
+
+            <div id="daily-archive-detail" class="hidden space-y-4">
+              <!-- Day Summary Header -->
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 id="da-day-title" class="text-base font-extrabold font-mono text-slate-900">2026-12-23</h3>
+                    <p id="da-day-sub" class="text-xs text-slate-500">0 models inspected</p>
+                  </div>
+                  <button type="button" id="btn-da-export-xlsx" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                    <span>Export Day Excel (.xlsx)</span>
+                  </button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                    <p class="text-[10px] uppercase font-semibold text-slate-500">Total Scanned</p>
+                    <p id="da-kpi-total" class="text-xl font-bold text-slate-900 mt-0.5">0</p>
+                  </div>
+                  <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                    <p class="text-[10px] uppercase font-semibold text-emerald-700">First Grade (G1)</p>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                      <p id="da-kpi-g1" class="text-xl font-bold text-emerald-700">0</p>
+                      <span id="da-kpi-g1-pct" class="text-xs font-semibold text-emerald-600">0%</span>
+                    </div>
+                  </div>
+                  <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                    <p class="text-[10px] uppercase font-semibold text-amber-700">Second Grade (G2)</p>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                      <p id="da-kpi-g2" class="text-xl font-bold text-amber-700">0</p>
+                      <span id="da-kpi-g2-pct" class="text-xs font-semibold text-amber-600">0%</span>
+                    </div>
+                  </div>
+                  <div class="rounded-xl border border-rose-200 bg-rose-50/70 p-3">
+                    <p class="text-[10px] uppercase font-semibold text-rose-700">Scrap (SC)</p>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                      <p id="da-kpi-sc" class="text-xl font-bold text-rose-700">0</p>
+                      <span id="da-kpi-sc-pct" class="text-xs font-semibold text-rose-600">0%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Models Inspected on Selected Day (with G2 & Scrap Reasons) -->
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+                  <h4 class="text-sm font-bold text-slate-900">Models &amp; Grade Breakdown</h4>
+                  <span class="text-[11px] text-slate-500">Click any model row to filter G2 / Scrap piece reasons below</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                      <tr>
+                        <th class="px-4 py-2.5 font-semibold">Model</th>
+                        <th class="px-2.5 py-2.5 font-semibold text-right text-emerald-700">G1</th>
+                        <th class="px-2.5 py-2.5 font-semibold text-right text-amber-700">G2</th>
+                        <th class="px-2.5 py-2.5 font-semibold text-right text-rose-700">SC</th>
+                        <th class="px-2.5 py-2.5 font-semibold text-right">Total</th>
+                        <th class="px-3 py-2.5 font-semibold">G2 Reasons</th>
+                        <th class="px-3 py-2.5 font-semibold">Scrap Reasons</th>
+                      </tr>
+                    </thead>
+                    <tbody id="da-models-tbody" class="divide-y divide-slate-100"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Detailed G2 & Scrap Pieces Log for Selected Day -->
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="text-sm font-bold text-slate-900">Second Grade (G2) &amp; Scrap (SC) Defect Reasons (<span id="da-defects-count">0</span>)</h4>
+                  <div class="flex items-center gap-2">
+                    <select id="da-defect-grade-filter" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs">
+                      <option value="ALL">G2 &amp; Scrap</option>
+                      <option value="G2">Second Grade (G2) Only</option>
+                      <option value="SC">Scrap (SC) Only</option>
+                    </select>
+                    <button type="button" id="btn-da-clear-model-filter" class="hidden px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-semibold">Show All Models</button>
+                  </div>
+                </div>
+                <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 text-[11px] uppercase tracking-wider text-slate-500">
+                      <tr>
+                        <th class="px-4 py-2 font-semibold">Piece Barcode</th>
+                        <th class="px-3 py-2 font-semibold">Model</th>
+                        <th class="px-3 py-2 font-semibold">Grade</th>
+                        <th class="px-3 py-2 font-semibold">Reason &amp; Notes</th>
+                        <th class="px-3 py-2 font-semibold">Prod #</th>
+                        <th class="px-3 py-2 font-semibold text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="da-defects-tbody" class="divide-y divide-slate-100"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

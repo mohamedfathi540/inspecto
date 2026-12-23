@@ -86,6 +86,19 @@ def test_full_qc_workflow():
         assert xlsx.status_code == 200
         assert xlsx.content[:2] == b"PK"
 
+        # 7. Daily archive groups by completed day with per-model counts & G2/SC defect reasons
+        arch = client.get("/api/reports/daily-archive")
+        assert arch.status_code == 200
+        days = arch.json()
+        assert len(days) >= 1
+        today_entry = days[0]
+        assert today_entry["totalScanned"] == 3
+        assert today_entry["totalSC"] == 1
+        ht_row = next(m for m in today_entry["models"] if m["code"] == "HT101L")
+        assert ht_row["SC"] == 1
+        assert ht_row["scReasons"][0]["reason"] == "Torn corner on demold"
+        assert ht_row["scReasons"][0]["count"] == 1
+
 
 def test_command_scan_and_undo():
     with tempfile.TemporaryDirectory() as tmpdir:

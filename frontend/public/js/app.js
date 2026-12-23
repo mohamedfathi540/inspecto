@@ -220,6 +220,9 @@
         csMaterial: 'ALL',
         csSelectedCodes: new Set(),
         reportAllDates: false,
+        reportSubView: 'summary',
+        selectedArchiveDay: '',
+        archiveModelFilter: '',
         currentBatchBarcodes: [],
         currentBoxQueue: [],
         selections: {
@@ -3286,6 +3289,406 @@
         });
       }
 
+      // =====================================================================
+      // DAILY ARCHIVE BROWSER (BY DAY -> MODELS -> G2 & SCRAP REASONS)
+      // =====================================================================
+      function computeLocalDailyArchive() {
+        const daysMap = new Map();
+        state.pieces.forEach(p => {
+          if (p.status !== 'SCANNED' || !p.qcDate) return;
+          if (!daysMap.has(p.qcDate)) daysMap.set(p.qcDate, []);
+          daysMap.get(p.qcDate).push(p);
+        });
+
+        return Array.from(daysMap.keys()).sort().reverse().map(dayStr => {
+          const dayPieces = daysMap.get(dayStr);
+          const total = dayPieces.length;
+          const g1 = dayPieces.filter(p => p.grade === 'G1').length;
+          const g2 = dayPieces.filter(p => p.grade === 'G2').length;
+          const sc = dayPieces.filter(p => p.grade === 'SC').length;
+
+          const byModel = new Map();
+          dayPieces.forEach(p => {
+            if (!byModel.has(p.modelCode)) {
+              byModel.set(p.modelCode, {
+                code: p.modelCode,
+                nameEn: p.nameEn,
+                nameAr: p.nameAr || '',
+                material: p.material,
+                G1: 0,
+                G2: 0,
+                SC: 0,
+                total: 0,
+                _g2Map: new Map(),
+                _scMap: new Map(),
+                defectPieces: []
+              });
+            }
+            const m = byModel.get(p.modelCode);
+            m[p.grade] = (m[p.grade] || 0) + 1;
+            m.total += 1;
+            if (p.grade === 'G2' || p.grade === 'SC') {
+              const rLbl = (p.defectReason || '').trim() || 'Unspecified';
+              const bucket = p.grade === 'G2' ? m._g2Map : m._scMap;
+              bucket.set(rLbl, (bucket.get(rLbl) || 0) + 1);
+              m.defectPieces.push({
+                barcode: p.barcode,
+                grade: p.grade,
+                defectReason: p.defectReason || '',
+                notes: p.notes || '',
+                productionNumber: p.productionNumber || '',
+                qcTime: p.qcTime || '',
+                inspector: p.inspector || ''
+              });
+            }
+          });
+
+          const models = Array.from(byModel.values())
+            .sort((a, b) => (b.total - a.total) || a.code.localeCompare(b.code))
+            .map(m => {
+              const mt = m.total;
+              const g2Reasons = Array.from(m._g2Map.entries())
+                .sort((a, b) => b[1] - a[1])
+                .map(([reason, count]) => ({ reason, count }));
+              const scReasons = Array.from(m._scMap.entries())
+                .sort((a, b) => b[1] - a[1])
+                .map(([reason, count]) => ({ reason, count }));
+              return {
+                code: m.code,
+                nameEn: m.nameEn,
+                nameAr: m.nameAr,
+                material: m.material,
+                G1: m.G1,
+                G2: m.G2,
+                SC: m.SC,
+                total: mt,
+                g1Pct: mt > 0 ? Math.round((m.G1 / mt) * 1000) / 10 : 0,
+                g2Pct: mt > 0 ? Math.round((m.G2 / mt) * 1000) / 10 : 0,
+                scPct: mt > 0 ? Math.round((m.SC / mt) * 1000) / 10 : 0,
+                g2Reasons,
+                scReasons,
+                defectPieces: m.defectPieces
+              };
+            });
+
+          return {
+            date: dayStr,
+            totalScanned: total,
+            totalG1: g1,
+            totalG2: g2,
+            totalSC: sc,
+            g1Pct: total > 0 ? Math.round((g1 / total) * 1000) / 10 : 0,
+            g2Pct: total > 0 ? Math.round((g2 / total) * 1000) / 10 : 0,
+            scPct: total > 0 ? Math.round((sc / total) * 1000) / 10 : 0,
+            modelsCount: models.length,
+            models
+          };
+        });
+      }
+
+      let cachedDailyArchive = [];
+
+      function renderDailyArchiveDetail(dayObj) {
+        const emptyEl = document.getElementById('daily-archive-detail-empty');
+        const detailEl = document.getElementById('daily-archive-detail');
+        if (!emptyEl || !detailEl) return;
+
+        if (!dayObj) {
+          emptyEl.classList.remove('hidden');
+          detailEl.classList.add('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+        detailEl.classList.remove('hidden');
+
+        document.getElementById('da-day-title').textContent = dayObj.date;
+        document.getElementById('da-day-sub').textContent = dayObj.modelsCount + ' model(s) inspected • ' + dayObj.totalScanned + ' total pieces';
+        document.getElementById('da-kpi-total').textContent = dayObj.totalScanned;
+        document.getElementById('da-kpi-g1').textContent = dayObj.totalG1;
+        document.getElementById('da-kpi-g1-pct').textContent = dayObj.g1Pct + '%';
+        document.getElementById('da-kpi-g2').textContent = dayObj.totalG2;
+        document.getElementById('da-kpi-g2-pct').textContent = dayObj.g2Pct + '%';
+        document.getElementById('da-kpi-sc').textContent = dayObj.totalSC;
+        document.getElementById('da-kpi-sc-pct').textContent = dayObj.scPct + '%';
+
+        const modelsTbody = document.getElementById('da-models-tbody');
+        modelsTbody.replaceChildren();
+
+        const renderReasonPills = (reasons, cls) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'flex flex-wrap gap-1';
+          if (!reasons || reasons.length === 0) {
+            const dash = document.createElement('span');
+            dash.className = 'text-slate-400';
+            dash.textContent = '—';
+            wrap.appendChild(dash);
+            return wrap;
+          }
+          reasons.forEach(r => {
+            const pill = document.createElement('span');
+            pill.className = 'px-1.5 py-0.5 rounded border text-[10px] font-semibold ' + cls;
+            pill.textContent = r.reason + ' ×' + r.count;
+            wrap.appendChild(pill);
+          });
+          return wrap;
+        };
+
+        dayObj.models.forEach(m => {
+          const tr = document.createElement('tr');
+          const isSelectedModel = ui.archiveModelFilter === m.code;
+          tr.className = 'hover:bg-slate-50 cursor-pointer ' + (isSelectedModel ? 'bg-blue-50/70' : '');
+          tr.addEventListener('click', () => {
+            ui.archiveModelFilter = (ui.archiveModelFilter === m.code) ? '' : m.code;
+            renderDailyArchiveDetail(dayObj);
+          });
+
+          const tdModel = document.createElement('td');
+          tdModel.className = 'px-4 py-2.5';
+          const codeDiv = document.createElement('div');
+          codeDiv.className = 'font-mono font-bold text-slate-900';
+          codeDiv.textContent = m.code;
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'text-[11px] text-slate-500 truncate max-w-[170px]';
+          nameDiv.textContent = m.nameAr || m.nameEn;
+          tdModel.appendChild(codeDiv);
+          tdModel.appendChild(nameDiv);
+
+          const tdG1 = document.createElement('td');
+          tdG1.className = 'px-2.5 py-2.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap';
+          tdG1.textContent = m.G1 + ' (' + m.g1Pct + '%)';
+
+          const tdG2 = document.createElement('td');
+          tdG2.className = 'px-2.5 py-2.5 text-right font-mono font-bold text-amber-700 whitespace-nowrap';
+          tdG2.textContent = m.G2 + (m.G2 > 0 ? ' (' + m.g2Pct + '%)' : '');
+
+          const tdSC = document.createElement('td');
+          tdSC.className = 'px-2.5 py-2.5 text-right font-mono font-bold text-rose-700 whitespace-nowrap';
+          tdSC.textContent = m.SC + (m.SC > 0 ? ' (' + m.scPct + '%)' : '');
+
+          const tdTot = document.createElement('td');
+          tdTot.className = 'px-2.5 py-2.5 text-right font-mono font-bold text-slate-900';
+          tdTot.textContent = String(m.total);
+
+          const tdG2R = document.createElement('td');
+          tdG2R.className = 'px-3 py-2.5';
+          tdG2R.appendChild(renderReasonPills(m.g2Reasons, 'bg-amber-50 text-amber-800 border-amber-200'));
+
+          const tdSCR = document.createElement('td');
+          tdSCR.className = 'px-3 py-2.5';
+          tdSCR.appendChild(renderReasonPills(m.scReasons, 'bg-rose-50 text-rose-800 border-rose-200'));
+
+          tr.appendChild(tdModel);
+          tr.appendChild(tdG1);
+          tr.appendChild(tdG2);
+          tr.appendChild(tdSC);
+          tr.appendChild(tdTot);
+          tr.appendChild(tdG2R);
+          tr.appendChild(tdSCR);
+          modelsTbody.appendChild(tr);
+        });
+
+        // Render G2 & Scrap pieces table
+        const clearModelBtn = document.getElementById('btn-da-clear-model-filter');
+        if (clearModelBtn) {
+          clearModelBtn.classList.toggle('hidden', !ui.archiveModelFilter);
+          if (ui.archiveModelFilter) clearModelBtn.textContent = 'Model: ' + ui.archiveModelFilter + ' ×';
+        }
+        const gradeF = (document.getElementById('da-defect-grade-filter') && document.getElementById('da-defect-grade-filter').value) || 'ALL';
+        const defectRows = [];
+        dayObj.models.forEach(m => {
+          if (ui.archiveModelFilter && m.code !== ui.archiveModelFilter) return;
+          (m.defectPieces || []).forEach(dp => {
+            if (gradeF !== 'ALL' && dp.grade !== gradeF) return;
+            defectRows.push(Object.assign({ modelCode: m.code, nameAr: m.nameAr, nameEn: m.nameEn }, dp));
+          });
+        });
+
+        document.getElementById('da-defects-count').textContent = defectRows.length;
+        const defTbody = document.getElementById('da-defects-tbody');
+        defTbody.replaceChildren();
+
+        if (defectRows.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.className = 'px-4 py-6 text-center text-slate-500';
+          td.textContent = 'No Second Grade (G2) or Scrap (SC) pieces recorded for this selection.';
+          tr.appendChild(td);
+          defTbody.appendChild(tr);
+          return;
+        }
+
+        defectRows.forEach(dp => {
+          const g = GRADE_META[dp.grade] || GRADE_META.G2;
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+
+          const tdBc = document.createElement('td');
+          tdBc.className = 'px-4 py-2 font-mono font-bold whitespace-nowrap';
+          const bcBtn = document.createElement('button');
+          bcBtn.type = 'button';
+          bcBtn.dataset.traceBc = dp.barcode;
+          bcBtn.className = 'text-blue-700 hover:underline decoration-dotted';
+          bcBtn.textContent = dp.barcode;
+          tdBc.appendChild(bcBtn);
+
+          const tdM = document.createElement('td');
+          tdM.className = 'px-3 py-2';
+          tdM.textContent = dp.modelCode + ' — ' + (dp.nameAr || dp.nameEn);
+
+          const tdG = document.createElement('td');
+          tdG.className = 'px-3 py-2 whitespace-nowrap';
+          const gBadge = document.createElement('span');
+          gBadge.className = 'px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass;
+          gBadge.textContent = g.code;
+          tdG.appendChild(gBadge);
+
+          const tdR = document.createElement('td');
+          tdR.className = 'px-3 py-2';
+          const rMain = document.createElement('div');
+          rMain.className = 'font-semibold ' + (dp.defectReason ? 'text-slate-800' : 'text-slate-400 italic');
+          rMain.textContent = dp.defectReason || 'Unspecified';
+          tdR.appendChild(rMain);
+          if (dp.notes) {
+            const rNote = document.createElement('div');
+            rNote.className = 'text-[10px] text-slate-500';
+            rNote.textContent = dp.notes;
+            tdR.appendChild(rNote);
+          }
+
+          const tdPn = document.createElement('td');
+          tdPn.className = 'px-3 py-2 font-mono text-[11px] whitespace-nowrap';
+          if (dp.productionNumber) {
+            const pnBtn = document.createElement('button');
+            pnBtn.type = 'button';
+            pnBtn.dataset.openBatch = dp.productionNumber;
+            pnBtn.className = 'font-bold text-blue-700 hover:underline decoration-dotted';
+            pnBtn.textContent = dp.productionNumber;
+            tdPn.appendChild(pnBtn);
+          } else {
+            tdPn.className += ' text-slate-400';
+            tdPn.textContent = '—';
+          }
+
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-3 py-2 text-right whitespace-nowrap';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.dataset.editDefect = dp.barcode;
+          editBtn.className = 'px-2 py-0.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold';
+          editBtn.textContent = dp.defectReason ? 'Edit Reason' : '+ Add Reason';
+          tdAct.appendChild(editBtn);
+
+          tr.appendChild(tdBc);
+          tr.appendChild(tdM);
+          tr.appendChild(tdG);
+          tr.appendChild(tdR);
+          tr.appendChild(tdPn);
+          tr.appendChild(tdAct);
+          defTbody.appendChild(tr);
+        });
+      }
+
+      function renderDailyArchiveUI() {
+        const listEl = document.getElementById('daily-archive-list');
+        const countBadge = document.getElementById('daily-archive-days-count');
+        const daysBadge = document.getElementById('archive-days-badge');
+        const searchEl = document.getElementById('daily-archive-search');
+
+        const archive = computeLocalDailyArchive();
+        cachedDailyArchive = archive;
+        if (countBadge) countBadge.textContent = archive.length;
+        if (daysBadge) daysBadge.textContent = archive.length + ' day' + (archive.length === 1 ? '' : 's');
+        if (!listEl) return;
+
+        const search = (searchEl ? searchEl.value : '').trim().toLowerCase();
+        const filtered = archive.filter(d => {
+          if (!search) return true;
+          if (d.date.toLowerCase().includes(search)) return true;
+          return d.models.some(m =>
+            m.code.toLowerCase().includes(search) ||
+            (m.nameEn && m.nameEn.toLowerCase().includes(search)) ||
+            (m.nameAr && m.nameAr.toLowerCase().includes(search))
+          );
+        });
+
+        listEl.replaceChildren();
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'p-6 text-center text-xs text-slate-500';
+          empty.textContent = 'No completed days found yet.';
+          listEl.appendChild(empty);
+          renderDailyArchiveDetail(null);
+          return;
+        }
+
+        if (!ui.selectedArchiveDay || !filtered.some(d => d.date === ui.selectedArchiveDay)) {
+          ui.selectedArchiveDay = filtered[0].date;
+          ui.archiveModelFilter = '';
+        }
+
+        filtered.forEach(day => {
+          const active = day.date === ui.selectedArchiveDay;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-4 py-3 transition flex flex-col gap-1.5 ' + (active ? 'bg-blue-50/70 border-l-4 border-blue-600' : 'hover:bg-slate-50');
+          btn.addEventListener('click', () => {
+            ui.selectedArchiveDay = day.date;
+            ui.archiveModelFilter = '';
+            renderDailyArchiveUI();
+          });
+
+          const top = document.createElement('div');
+          top.className = 'flex items-center justify-between gap-2';
+          const dateSpan = document.createElement('span');
+          dateSpan.className = 'font-mono text-xs font-extrabold text-slate-900';
+          dateSpan.textContent = day.date;
+          const totSpan = document.createElement('span');
+          totSpan.className = 'px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold';
+          totSpan.textContent = day.totalScanned + ' pcs • ' + day.modelsCount + ' models';
+          top.appendChild(dateSpan);
+          top.appendChild(totSpan);
+
+          const gradesRow = document.createElement('div');
+          gradesRow.className = 'flex flex-wrap items-center gap-2 text-[10px] font-bold';
+          const g1s = document.createElement('span');
+          g1s.className = 'text-emerald-700';
+          g1s.textContent = 'G1: ' + day.totalG1 + ' (' + day.g1Pct + '%)';
+          const g2s = document.createElement('span');
+          g2s.className = 'text-amber-700';
+          g2s.textContent = 'G2: ' + day.totalG2 + ' (' + day.g2Pct + '%)';
+          const scs = document.createElement('span');
+          scs.className = 'text-rose-700';
+          scs.textContent = 'SC: ' + day.totalSC + ' (' + day.scPct + '%)';
+          gradesRow.appendChild(g1s);
+          gradesRow.appendChild(g2s);
+          gradesRow.appendChild(scs);
+
+          btn.appendChild(top);
+          btn.appendChild(gradesRow);
+          listEl.appendChild(btn);
+        });
+
+        const selectedObj = filtered.find(d => d.date === ui.selectedArchiveDay) || filtered[0];
+        renderDailyArchiveDetail(selectedObj);
+      }
+
+      function switchReportSubView(sub) {
+        ui.reportSubView = sub;
+        document.querySelectorAll('.report-sub-btn').forEach(btn => {
+          const active = btn.dataset.reportSub === sub;
+          btn.classList.toggle('active', active);
+          btn.classList.toggle('text-slate-600', !active);
+        });
+        const sumEl = document.getElementById('report-sub-summary');
+        const archEl = document.getElementById('report-sub-archive');
+        if (sumEl) sumEl.classList.toggle('hidden', sub !== 'summary');
+        if (archEl) archEl.classList.toggle('hidden', sub !== 'archive');
+        if (sub === 'archive') renderDailyArchiveUI();
+        else renderReport();
+        if (window.lucide) window.lucide.createIcons();
+      }
+
       function renderAll() {
         document.getElementById('nav-inspector-name').textContent = state.inspectorName;
         renderActiveBatchBar();
@@ -3307,7 +3710,12 @@
           renderBoxPreview();
           renderBoxesTable();
         }
-        if (ui.activeTab === 'report') renderReport();
+        if (ui.activeTab === 'report') {
+          if (ui.reportSubView === 'archive') renderDailyArchiveUI();
+          else renderReport();
+        }
+        const daCountBadge = document.getElementById('daily-archive-days-count');
+        if (daCountBadge) daCountBadge.textContent = computeLocalDailyArchive().length;
         if (ui.activeTab === 'control-sheet') renderControlSheet();
         if (window.lucide) window.lucide.createIcons();
       }
@@ -3337,7 +3745,10 @@
           renderBoxPreview();
           renderBoxesTable();
         }
-        if (tabName === 'report') renderReport();
+        if (tabName === 'report') {
+          if (ui.reportSubView === 'archive') renderDailyArchiveUI();
+          else renderReport();
+        }
         if (tabName === 'control-sheet') renderControlSheet();
         if (tabName === 'workstation' && document.getElementById('chk-autofocus').checked) {
           setTimeout(() => document.getElementById('scanner-input').focus(), 50);
@@ -3353,7 +3764,12 @@
           ? '<i data-lucide="sun" class="w-3.5 h-3.5 text-amber-400"></i>'
           : '<i data-lucide="moon" class="w-3.5 h-3.5"></i>';
         if (window.lucide) window.lucide.createIcons();
-        if (ui.activeTab === 'report') renderReport();
+        if (ui.activeTab === 'report') {
+          if (ui.reportSubView === 'archive') renderDailyArchiveUI();
+          else renderReport();
+        }
+        const daCountBadge = document.getElementById('daily-archive-days-count');
+        if (daCountBadge) daCountBadge.textContent = computeLocalDailyArchive().length;
       }
 
       function updateSoundUI() {
@@ -3501,6 +3917,36 @@
         });
 
         // Report Filters & Exports
+        document.querySelectorAll('.report-sub-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchReportSubView(btn.dataset.reportSub));
+        });
+        const daSearchEl = document.getElementById('daily-archive-search');
+        if (daSearchEl) daSearchEl.addEventListener('input', renderDailyArchiveUI);
+        const daDefGradeEl = document.getElementById('da-defect-grade-filter');
+        if (daDefGradeEl) {
+          daDefGradeEl.addEventListener('change', () => {
+            const sel = cachedDailyArchive.find(d => d.date === ui.selectedArchiveDay);
+            if (sel) renderDailyArchiveDetail(sel);
+          });
+        }
+        const btnDaClearModel = document.getElementById('btn-da-clear-model-filter');
+        if (btnDaClearModel) {
+          btnDaClearModel.addEventListener('click', () => {
+            ui.archiveModelFilter = '';
+            const sel = cachedDailyArchive.find(d => d.date === ui.selectedArchiveDay);
+            if (sel) renderDailyArchiveDetail(sel);
+          });
+        }
+        const btnDaExport = document.getElementById('btn-da-export-xlsx');
+        if (btnDaExport) {
+          btnDaExport.addEventListener('click', () => {
+            if (!ui.selectedArchiveDay) return;
+            if (backendOnline && window.InspectoAPI) {
+              window.location.href = window.InspectoAPI.exportExcelUrl(ui.selectedArchiveDay, 'qcDate', 'ALL');
+              showToast('Downloading Excel report for ' + ui.selectedArchiveDay + '...', 'success');
+            }
+          });
+        }
         document.getElementById('report-date-type').addEventListener('change', renderReport);
         document.getElementById('report-date').addEventListener('change', () => {
           ui.reportAllDates = false;

@@ -66,6 +66,7 @@
     // Reports & Backup
     getDailyReport: (date, dateType, material) =>
       request('/reports/daily?date=' + encodeURIComponent(date) + '&date_type=' + encodeURIComponent(dateType) + '&material=' + encodeURIComponent(material)),
+    getDailyArchive: () => request('/reports/daily-archive'),
     exportExcelUrl: (date, dateType, material) =>
       API_BASE + '/reports/export.xlsx?date=' + encodeURIComponent(date) + '&date_type=' + encodeURIComponent(dateType) + '&material=' + encodeURIComponent(material),
     exportBackup: () => request('/backup/export'),

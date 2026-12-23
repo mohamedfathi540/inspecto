@@ -4,7 +4,7 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from ..database import export_backup, get_daily_report, import_backup
+from ..database import export_backup, get_daily_archive, get_daily_report, import_backup
 from ..schemas.qc_schemas import BackupPayload, DailyReportResponse
 
 router = APIRouter(prefix="/api", tags=["Reports & Backup"])
@@ -23,6 +23,11 @@ def api_daily_report(
     material: str = Query("ALL"),
 ):
     return get_daily_report(date_val=date, date_type=date_type, material=material)
+
+
+@router.get("/reports/daily-archive")
+def api_daily_archive():
+    return get_daily_archive()
 
 
 @router.get("/reports/export.xlsx")

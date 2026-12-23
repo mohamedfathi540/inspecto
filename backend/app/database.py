@@ -1159,6 +1159,103 @@ def get_daily_report(
     }
 
 
+def get_daily_archive() -> List[Dict[str, Any]]:
+    """Return all completed days (grouped by qc_date DESC) with per-model counts and G2/SC defect reasons."""
+    conn = get_conn()
+    rows_raw = conn.execute(
+        """
+        SELECT * FROM piece_barcodes
+        WHERE status = 'SCANNED' AND qc_date IS NOT NULL AND qc_date != ''
+        ORDER BY qc_date DESC, qc_time DESC, rowid DESC
+        """
+    ).fetchall()
+    conn.close()
+
+    days_map: Dict[str, List[Dict[str, Any]]] = {}
+    for r in rows_raw:
+        p = _row_to_piece(r)
+        days_map.setdefault(p["qcDate"], []).append(p)
+
+    archive: List[Dict[str, Any]] = []
+    for day_str in sorted(days_map.keys(), reverse=True):
+        day_pieces = days_map[day_str]
+        total = len(day_pieces)
+        g1 = sum(1 for p in day_pieces if p["grade"] == "G1")
+        g2 = sum(1 for p in day_pieces if p["grade"] == "G2")
+        sc = sum(1 for p in day_pieces if p["grade"] == "SC")
+
+        by_model: Dict[str, Dict[str, Any]] = {}
+        for p in day_pieces:
+            m = by_model.setdefault(
+                p["modelCode"],
+                {
+                    "code": p["modelCode"],
+                    "nameEn": p["nameEn"],
+                    "nameAr": p["nameAr"],
+                    "material": p["material"],
+                    "G1": 0,
+                    "G2": 0,
+                    "SC": 0,
+                    "total": 0,
+                    "_g2Map": {},
+                    "_scMap": {},
+                    "defectPieces": [],
+                },
+            )
+            m[p["grade"]] = m.get(p["grade"], 0) + 1
+            m["total"] += 1
+            if p["grade"] in ("G2", "SC"):
+                reason_lbl = (p.get("defectReason") or "").strip() or "Unspecified"
+                bucket = m["_g2Map"] if p["grade"] == "G2" else m["_scMap"]
+                bucket[reason_lbl] = bucket.get(reason_lbl, 0) + 1
+                m["defectPieces"].append(
+                    {
+                        "barcode": p["barcode"],
+                        "grade": p["grade"],
+                        "defectReason": p.get("defectReason", ""),
+                        "notes": p.get("notes", ""),
+                        "productionNumber": p.get("productionNumber", ""),
+                        "qcTime": p.get("qcTime") or "",
+                        "inspector": p.get("inspector", ""),
+                    }
+                )
+
+        models_list = []
+        for m in sorted(by_model.values(), key=lambda x: (-x["total"], x["code"])):
+            mt = m["total"]
+            g2_reasons = [
+                {"reason": k, "count": v}
+                for k, v in sorted(m.pop("_g2Map").items(), key=lambda kv: (-kv[1], kv[0]))
+            ]
+            sc_reasons = [
+                {"reason": k, "count": v}
+                for k, v in sorted(m.pop("_scMap").items(), key=lambda kv: (-kv[1], kv[0]))
+            ]
+            m["g1Pct"] = round((m["G1"] / mt) * 100, 1) if mt > 0 else 0.0
+            m["g2Pct"] = round((m["G2"] / mt) * 100, 1) if mt > 0 else 0.0
+            m["scPct"] = round((m["SC"] / mt) * 100, 1) if mt > 0 else 0.0
+            m["g2Reasons"] = g2_reasons
+            m["scReasons"] = sc_reasons
+            models_list.append(m)
+
+        archive.append(
+            {
+                "date": day_str,
+                "totalScanned": total,
+                "totalG1": g1,
+                "totalG2": g2,
+                "totalSC": sc,
+                "g1Pct": round((g1 / total) * 100, 1) if total > 0 else 0.0,
+                "g2Pct": round((g2 / total) * 100, 1) if total > 0 else 0.0,
+                "scPct": round((sc / total) * 100, 1) if total > 0 else 0.0,
+                "modelsCount": len(models_list),
+                "models": models_list,
+            }
+        )
+
+    return archive
+
+
 # =====================================================================
 # WAREHOUSE BOX PACKING LABELS
 # =====================================================================
