@@ -41,6 +41,7 @@ def api_generate_batch(payload: GenerateBatchRequest):
             defect_reason=payload.defectReason,
             notes=payload.notes,
             inspector=payload.inspector,
+            production_number=payload.productionNumber,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -49,7 +50,11 @@ def api_generate_batch(payload: GenerateBatchRequest):
 @router.post("/scan", response_model=ScanResultResponse)
 def api_scan_piece(payload: ScanPieceRequest):
     try:
-        outcome, piece = scan_piece(payload.barcode, inspector=payload.inspector)
+        outcome, piece = scan_piece(
+            payload.barcode,
+            inspector=payload.inspector,
+            production_number=payload.productionNumber,
+        )
         return {"outcome": outcome, "piece": piece}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -78,6 +83,7 @@ def api_command_scan(payload: CommandScanRequest):
                 grade=grade,
                 prod_date=prod_date,
                 inspector=payload.inspector,
+                production_number=payload.productionNumber,
             )
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc))

@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import init_db, list_models
+from .routes.materials_router import router as materials_router
 from .routes.models_router import router as models_router
 from .routes.pieces_router import router as pieces_router
 from .routes.reports_router import router as reports_router
@@ -44,5 +45,6 @@ def health():
 
 
 app.include_router(models_router)
+app.include_router(materials_router)
 app.include_router(pieces_router)
 app.include_router(reports_router)

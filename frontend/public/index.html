@@ -62,6 +62,11 @@
           <span>Models DB</span>
           <span id="nav-models-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">56</span>
         </button>
+        <button type="button" data-tab="materials" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+          <span>Materials &amp; Batches</span>
+          <span id="nav-materials-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">0</span>
+        </button>
         <button type="button" data-tab="control-sheet" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
           <span>Control Sheet</span>
@@ -145,6 +150,35 @@
         </div>
       </div>
 
+      <!-- Active Production Batch Bar -->
+      <div class="bg-white rounded-2xl border border-blue-200 shadow-xs px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <i data-lucide="package-check" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Active Production Number</p>
+              <p id="active-batch-subtitle" class="text-[11px] text-slate-500">Stamped on generated &amp; scanned pieces (hidden on barcode)</p>
+            </div>
+          </div>
+          <select id="active-batch-select" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-mono font-bold min-w-[200px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">No Production Batch Selected</option>
+          </select>
+          <span id="active-batch-mats-badge" class="hidden px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-semibold"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btn-edit-active-batch" disabled class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+            <span>Configure Materials</span>
+          </button>
+          <button type="button" id="btn-quick-new-batch" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>New Production #</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Main 2-Column Nestor Workspace -->
       <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
 
@@ -155,7 +189,7 @@
               <i data-lucide="printer" class="w-4 h-4 text-blue-600"></i>
               <h2 class="text-sm font-bold text-slate-900">1. Generate &amp; Print Piece Barcodes</h2>
             </div>
-            <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">MODEL-YYMMDD-GRADE-SEQ</span>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">MODEL-MMYYDD-GRADE-SEQ</span>
           </div>
 
           <div class="p-5 space-y-4">
@@ -319,7 +353,7 @@
             <div class="p-5 space-y-4">
               <form id="scanner-form" class="flex flex-col sm:flex-row gap-2">
                 <div class="relative flex-1">
-                  <input type="text" id="scanner-input" autocomplete="off" spellcheck="false" placeholder="Focus here &amp; scan barcode (e.g. HT101L-261222-G1-0001) + Enter" class="w-full pl-10 pr-3 py-3 rounded-xl border-2 border-blue-500 bg-blue-50/40 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <input type="text" id="scanner-input" autocomplete="off" spellcheck="false" placeholder="Focus here &amp; scan barcode (e.g. HT101L-122622-G1-0001) + Enter" class="w-full pl-10 pr-3 py-3 rounded-xl border-2 border-blue-500 bg-blue-50/40 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
                   <i data-lucide="scan-line" class="w-4 h-4 text-blue-600 absolute left-3.5 top-3.5 pointer-events-none"></i>
                 </div>
                 <button type="submit" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 shadow-xs">
@@ -353,10 +387,18 @@
                 <button type="button" id="btn-goto-report" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition">View Full Report →</button>
               </div>
             </div>
+            <div id="bulk-bar-recentScans" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-blue-800"><span data-bulk-count="recentScans">0</span> selected</span>
+              <div class="flex items-center gap-2">
+                <button type="button" data-bulk-clear="recentScans" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
+                <button type="button" data-bulk-delete="recentScans" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+              </div>
+            </div>
             <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 text-[11px] uppercase tracking-wider text-slate-500">
                   <tr>
+                    <th class="w-9 px-3 py-2.5"><input type="checkbox" id="chk-select-all-recentScans" data-select-all="recentScans" title="Select all visible" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></th>
                     <th class="px-4 py-2.5 font-semibold">Barcode</th>
                     <th class="px-3 py-2.5 font-semibold">Model</th>
                     <th class="px-3 py-2.5 font-semibold">Grade</th>
@@ -392,7 +434,7 @@
         </div>
 
         <form id="lookup-form" class="flex flex-col sm:flex-row gap-2">
-          <input type="text" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="Scan or enter piece barcode (e.g. HT101L-261222-G1-0001)" class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-blue-500 text-sm font-mono font-bold focus:outline-none">
+          <input type="text" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="Scan or enter piece barcode (e.g. HT101L-122622-G1-0001)" class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-blue-500 text-sm font-mono font-bold focus:outline-none">
           <button type="submit" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
             <i data-lucide="search" class="w-4 h-4"></i>
             <span>Trace Piece</span>
@@ -422,12 +464,23 @@
             </select>
           </div>
         </div>
+        <div id="bulk-bar-registry" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-blue-800"><span data-bulk-count="registry">0</span> selected</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-bulk-print-registry" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Print Selected</button>
+            <button type="button" id="btn-bulk-scan-registry" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Scan Selected</button>
+            <button type="button" data-bulk-clear="registry" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
+            <button type="button" data-bulk-delete="registry" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+          </div>
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
               <tr>
+                <th class="w-9 px-3 py-2.5"><input type="checkbox" id="chk-select-all-registry" data-select-all="registry" title="Select all visible" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></th>
                 <th class="px-4 py-2.5 font-semibold">Piece Barcode</th>
                 <th class="px-3 py-2.5 font-semibold">Model &amp; Product</th>
+                <th class="px-3 py-2.5 font-semibold">Prod #</th>
                 <th class="px-3 py-2.5 font-semibold">Material</th>
                 <th class="px-3 py-2.5 font-semibold">Grade</th>
                 <th class="px-3 py-2.5 font-semibold">Production Date</th>
@@ -582,10 +635,25 @@
           </div>
         </div>
 
+        <div id="bulk-bar-models" class="hidden px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-blue-800"><span data-bulk-count="models">0</span> model(s) selected</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="bulk-models-material-select" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium">
+              <option value="Foam">Foam</option>
+              <option value="Memory Foam">Memory Foam</option>
+              <option value="Micro Fiber">Micro Fiber</option>
+            </select>
+            <button type="button" id="btn-bulk-edit-models" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">Set Material</button>
+            <button type="button" data-bulk-clear="models" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
+            <button type="button" data-bulk-delete="models" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+          </div>
+        </div>
+
         <div class="overflow-x-auto border border-slate-200 rounded-xl">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
               <tr>
+                <th class="w-9 px-3 py-2.5"><input type="checkbox" id="chk-select-all-models" data-select-all="models" title="Select all visible" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></th>
                 <th class="px-4 py-2.5 font-semibold">Model Code</th>
                 <th class="px-3 py-2.5 font-semibold">Material</th>
                 <th class="px-3 py-2.5 font-semibold">English Name</th>
@@ -599,7 +667,115 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 5: PRINTABLE CONTROL SHEET ==================== -->
+    <!-- ==================== TAB 5: MATERIALS & PRODUCTION BATCHES ==================== -->
+    <section id="pane-materials" class="tab-pane hidden space-y-5">
+      <!-- Production Batches & Material Configuration -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="package-check" class="w-4 h-4 text-blue-600"></i>
+              <span>Production Batches &amp; Material Configuration</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Define production numbers and configure which raw materials are used in each batch. Material data is never printed on barcodes — it is revealed when a piece is scanned.</p>
+          </div>
+          <button type="button" id="btn-open-add-batch" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Add Production Batch</span>
+          </button>
+        </div>
+
+        <div id="bulk-bar-batches" class="hidden px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-blue-800"><span data-bulk-count="batches">0</span> batch(es) selected</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-bulk-clear="batches" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
+            <button type="button" data-bulk-delete="batches" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+              <tr>
+                <th class="w-9 px-3 py-2.5"><input type="checkbox" id="chk-select-all-batches" data-select-all="batches" title="Select all visible" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></th>
+                <th class="px-4 py-2.5 font-semibold">Production Number</th>
+                <th class="px-3 py-2.5 font-semibold">Line / Category</th>
+                <th class="px-3 py-2.5 font-semibold">Configured Raw Materials</th>
+                <th class="px-3 py-2.5 font-semibold">Notes</th>
+                <th class="px-4 py-2.5 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="batches-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Raw Materials Library (Foam & Memory Foam) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
+              <span>Raw Materials Library (Foam &amp; Memory Foam)</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Add, edit, or remove raw materials (polyols, isocyanates, catalysts, additives) used in Foam and Memory Foam production.</p>
+          </div>
+          <button type="button" id="btn-open-add-material" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Add Material</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1.5" id="raw-mat-cat-pills">
+            <button type="button" data-rm-cat="ALL" class="mat-pill active px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium transition">All</button>
+            <button type="button" data-rm-cat="Foam" class="mat-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Foam</button>
+            <button type="button" data-rm-cat="Memory Foam" class="mat-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Memory Foam</button>
+            <button type="button" data-rm-cat="Both" class="mat-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Both</button>
+            <button type="button" data-rm-cat="Micro Fiber" class="mat-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Micro Fiber</button>
+          </div>
+          <div class="relative w-full sm:w-72">
+            <input type="text" id="raw-mat-search" placeholder="Search material code, name, supplier..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none"></i>
+          </div>
+        </div>
+
+        <div id="bulk-bar-rawMaterials" class="hidden px-4 py-2 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-indigo-800"><span data-bulk-count="rawMaterials">0</span> material(s) selected</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="bulk-rm-cat-select" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium">
+              <option value="Foam">Foam</option>
+              <option value="Memory Foam">Memory Foam</option>
+              <option value="Both">Both</option>
+              <option value="Micro Fiber">Micro Fiber</option>
+            </select>
+            <button type="button" id="btn-bulk-edit-rm" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">Set Category</button>
+            <button type="button" data-bulk-clear="rawMaterials" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
+            <button type="button" data-bulk-delete="rawMaterials" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Remove Selected</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+              <tr>
+                <th class="w-9 px-3 py-2.5"><input type="checkbox" id="chk-select-all-rawMaterials" data-select-all="rawMaterials" title="Select all visible" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></th>
+                <th class="px-4 py-2.5 font-semibold">Code</th>
+                <th class="px-3 py-2.5 font-semibold">Material Name</th>
+                <th class="px-3 py-2.5 font-semibold">Category</th>
+                <th class="px-3 py-2.5 font-semibold">Supplier</th>
+                <th class="px-3 py-2.5 font-semibold">Unit</th>
+                <th class="px-3 py-2.5 font-semibold">Notes</th>
+                <th class="px-4 py-2.5 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="raw-materials-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: PRINTABLE CONTROL SHEET ==================== -->
     <section id="pane-control-sheet" class="tab-pane hidden space-y-5">
       <!-- Control Sheet Builder Controls (Hidden when printing) -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4 no-print">
@@ -751,6 +927,109 @@
           <button type="button" id="btn-reset-pieces" class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Clear Pieces</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Raw Material Modal -->
+  <div id="raw-material-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="rm-modal-title" class="text-sm font-bold text-slate-900">Add Raw Material</h3>
+        <button type="button" id="btn-close-rm-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="raw-material-form" class="p-5 space-y-3.5">
+        <input type="hidden" id="rm-edit-id">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="rm-code-input" class="block text-xs font-semibold text-slate-700 mb-1">Material Code *</label>
+            <input type="text" id="rm-code-input" required placeholder="e.g. POLYOL-VE" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold uppercase">
+          </div>
+          <div>
+            <label for="rm-cat-input" class="block text-xs font-semibold text-slate-700 mb-1">Used In *</label>
+            <select id="rm-cat-input" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">
+              <option value="Foam">Foam</option>
+              <option value="Memory Foam">Memory Foam</option>
+              <option value="Both" selected>Both (Foam &amp; Memory Foam)</option>
+              <option value="Micro Fiber">Micro Fiber</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="rm-name-input" class="block text-xs font-semibold text-slate-700 mb-1">Material Name *</label>
+          <input type="text" id="rm-name-input" required placeholder="e.g. Viscoelastic Polyol 3000" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label for="rm-supplier-input" class="block text-xs font-semibold text-slate-700 mb-1">Supplier</label>
+            <input type="text" id="rm-supplier-input" placeholder="e.g. BASF / Dow / Covestro" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          </div>
+          <div>
+            <label for="rm-unit-input" class="block text-xs font-semibold text-slate-700 mb-1">Unit</label>
+            <input type="text" id="rm-unit-input" value="kg" placeholder="kg / L / phr" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+          </div>
+        </div>
+        <div>
+          <label for="rm-notes-input" class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+          <input type="text" id="rm-notes-input" placeholder="Optional spec or handling note" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-rm-modal" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Save Material</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Production Batch & Materials Modal -->
+  <div id="batch-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <h3 id="batch-modal-title" class="text-sm font-bold text-slate-900">Add Production Batch</h3>
+        <button type="button" id="btn-close-batch-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="batch-form" class="p-5 space-y-4 overflow-y-auto">
+        <input type="hidden" id="batch-edit-orig-pn">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="batch-pn-input" class="block text-xs font-semibold text-slate-700 mb-1">Production Number *</label>
+            <input type="text" id="batch-pn-input" required placeholder="e.g. PN-2026-001" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold uppercase">
+          </div>
+          <div>
+            <label for="batch-cat-input" class="block text-xs font-semibold text-slate-700 mb-1">Line / Material Category</label>
+            <select id="batch-cat-input" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">
+              <option value="All">All Lines</option>
+              <option value="Foam">Foam</option>
+              <option value="Memory Foam">Memory Foam</option>
+              <option value="Micro Fiber">Micro Fiber</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="batch-notes-input" class="block text-xs font-semibold text-slate-700 mb-1">Batch Notes (Optional)</label>
+          <input type="text" id="batch-notes-input" placeholder="e.g. Shift A — high-density memory foam mix" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-blue-700 cursor-pointer select-none">
+          <input type="checkbox" id="batch-active-chk" checked class="rounded border-blue-300 text-blue-600 focus:ring-blue-500">
+          <span>Set as Active Production Number for current shift</span>
+        </label>
+
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-800">Configure Materials Used in This Batch</label>
+            <span class="text-[11px] text-slate-500">Stored internally — revealed when scanning a piece</span>
+          </div>
+          <div id="batch-materials-checklist" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" id="btn-cancel-batch-modal" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Save Batch</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -133,14 +133,18 @@
         return yyyy + '-' + mm + '-' + dd;
       }
 
-      function isoToYYMMDD(iso) {
-        if (!iso || iso.length < 10) return '261222';
-        return iso.slice(2, 4) + iso.slice(5, 7) + iso.slice(8, 10);
+      function isoToMMYYDD(iso) {
+        if (!iso || iso.length < 10) return '122622';
+        return iso.slice(5, 7) + iso.slice(2, 4) + iso.slice(8, 10);
       }
 
-      function yymmddToISO(yymmdd) {
-        if (!/^\d{6}$/.test(yymmdd)) return null;
-        return '20' + yymmdd.slice(0, 2) + '-' + yymmdd.slice(2, 4) + '-' + yymmdd.slice(4, 6);
+      function mmyyddToISO(mmyydd) {
+        if (!/^\d{6}$/.test(mmyydd)) return null;
+        const mm = parseInt(mmyydd.slice(0, 2), 10);
+        const yy = parseInt(mmyydd.slice(2, 4), 10);
+        const dd = parseInt(mmyydd.slice(4, 6), 10);
+        if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+        return '20' + String(yy).padStart(2, '0') + '-' + String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
       }
 
       const GRADE_META = {
@@ -152,7 +156,9 @@
       const MAT_BADGE = {
         'Foam':        'bg-blue-50 text-blue-700 border-blue-200',
         'Memory Foam': 'bg-indigo-50 text-indigo-700 border-indigo-200',
-        'Micro Fiber': 'bg-purple-50 text-purple-700 border-purple-200'
+        'Micro Fiber': 'bg-purple-50 text-purple-700 border-purple-200',
+        'Both':        'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'All':         'bg-slate-100 text-slate-700 border-slate-200'
       };
 
 
@@ -166,12 +172,20 @@
         try {
           await window.InspectoAPI.health();
           backendOnline = true;
-          const [models, pieces] = await Promise.all([
+          const [models, pieces, rawMaterials, batches] = await Promise.all([
             window.InspectoAPI.listModels(),
-            window.InspectoAPI.listPieces(2000)
+            window.InspectoAPI.listPieces(2000),
+            window.InspectoAPI.listMaterials(),
+            window.InspectoAPI.listBatches()
           ]);
           if (Array.isArray(models) && models.length > 0) state.models = models;
           if (Array.isArray(pieces)) state.pieces = pieces;
+          if (Array.isArray(rawMaterials)) state.rawMaterials = rawMaterials;
+          if (Array.isArray(batches)) {
+            state.batches = batches;
+            const active = batches.find(b => b.isActive);
+            state.activeProductionNumber = active ? active.productionNumber : '';
+          }
           saveState();
           renderAll();
         } catch (_) {
@@ -181,8 +195,11 @@
 
       let state = {
         models: DEFAULT_MODELS.map(m => Object.assign({}, m)),
-        pieces: [], // { barcode, modelCode, material, nameEn, nameAr, grade, prodDate, qcDate, qcTime, status: 'PRINTED'|'SCANNED', seq, defectReason, notes, inspector, createdAt }
-        sequences: {}, // key: `${modelCode}_${yymmdd}` -> last seq integer
+        pieces: [], // { barcode, modelCode, material, nameEn, nameAr, grade, prodDate, qcDate, qcTime, status, seq, defectReason, notes, inspector, productionNumber, rawMaterials, createdAt }
+        sequences: {}, // key: `${modelCode}_${mmyydd}` -> last seq integer
+        rawMaterials: [],
+        batches: [],
+        activeProductionNumber: '',
         inspectorName: 'QC Inspector 1',
         soundOn: true
       };
@@ -193,11 +210,58 @@
         genGrade: 'G1',
         scanMode: 'record',
         dbMaterial: 'ALL',
+        rmCategory: 'ALL',
         csMaterial: 'ALL',
         csSelectedCodes: new Set(),
         reportAllDates: false,
-        currentBatchBarcodes: []
+        currentBatchBarcodes: [],
+        selections: {
+          recentScans: new Set(),
+          registry: new Set(),
+          models: new Set(),
+          batches: new Set(),
+          rawMaterials: new Set()
+        },
+        visibleIds: {
+          recentScans: [],
+          registry: [],
+          models: [],
+          batches: [],
+          rawMaterials: []
+        }
       };
+
+      function syncSelectionUI(group) {
+        const set = ui.selections[group];
+        const visible = ui.visibleIds[group] || [];
+        if (!set) return;
+
+        const bar = document.getElementById('bulk-bar-' + group);
+        if (bar) bar.classList.toggle('hidden', set.size === 0);
+
+        const countEl = document.querySelector('[data-bulk-count="' + group + '"]');
+        if (countEl) countEl.textContent = set.size;
+
+        const allChk = document.getElementById('chk-select-all-' + group);
+        if (allChk) {
+          const visSelected = visible.filter(id => set.has(id)).length;
+          allChk.checked = visible.length > 0 && visSelected === visible.length;
+          allChk.indeterminate = visSelected > 0 && visSelected < visible.length;
+        }
+      }
+
+      function createSelectCell(group, id) {
+        const td = document.createElement('td');
+        td.className = 'w-9 px-3 py-2.5';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.dataset.selectGroup = group;
+        chk.dataset.selectId = String(id);
+        chk.checked = ui.selections[group].has(String(id));
+        chk.className = 'rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer';
+        td.appendChild(chk);
+        return td;
+      }
 
       const CMD_PRINT_RE = /^CMD-([A-Z0-9]+)-(G1|G2|SC)$/;
 
@@ -233,6 +297,9 @@
             if (Array.isArray(parsed.models) && parsed.models.length > 0) state.models = parsed.models;
             if (Array.isArray(parsed.pieces)) state.pieces = parsed.pieces;
             if (parsed.sequences && typeof parsed.sequences === 'object') state.sequences = parsed.sequences;
+            if (Array.isArray(parsed.rawMaterials)) state.rawMaterials = parsed.rawMaterials;
+            if (Array.isArray(parsed.batches)) state.batches = parsed.batches;
+            if (typeof parsed.activeProductionNumber === 'string') state.activeProductionNumber = parsed.activeProductionNumber;
             if (parsed.inspectorName) state.inspectorName = parsed.inspectorName;
             if (typeof parsed.soundOn === 'boolean') state.soundOn = parsed.soundOn;
           }
@@ -342,17 +409,34 @@
         return state.models.find(m => m.code.toUpperCase() === upper) || null;
       }
 
+      function getActiveBatch() {
+        const pn = (state.activeProductionNumber || '').trim().toUpperCase();
+        if (!pn) return null;
+        return state.batches.find(b => b.productionNumber.toUpperCase() === pn) || null;
+      }
+
+      function getActiveBatchContext() {
+        const active = getActiveBatch();
+        if (!active) {
+          return { productionNumber: state.activeProductionNumber || '', rawMaterials: [] };
+        }
+        return {
+          productionNumber: active.productionNumber,
+          rawMaterials: Array.isArray(active.materials) ? active.materials.map(m => Object.assign({}, m)) : []
+        };
+      }
+
       function parseBarcodeString(raw) {
         const code = String(raw || '').trim().toUpperCase();
-        // Format: {MODEL}-{YYMMDD}-{GRADE}-{SEQ}
+        // Format: {MODEL}-{MMYYDD}-{GRADE}-{SEQ}
         const m = code.match(/^([A-Z0-9]+)-(\d{6})-(G1|G2|SC)-(\d{3,6})$/);
         if (!m) return null;
-        const prodDate = yymmddToISO(m[2]);
+        const prodDate = mmyyddToISO(m[2]);
         if (!prodDate) return null;
         return {
           barcode: code,
           modelCode: m[1],
-          yymmdd: m[2],
+          dateToken: m[2],
           prodDate: prodDate,
           grade: m[3],
           seq: parseInt(m[4], 10)
@@ -370,21 +454,22 @@
           return;
         }
         const prodDate = document.getElementById('gen-prod-date').value || getTodayISO();
-        const yymmdd = isoToYYMMDD(prodDate);
+        const mmyydd = isoToMMYYDD(prodDate);
         const qty = Math.max(1, Math.min(100, parseInt(document.getElementById('gen-qty').value, 10) || 1));
         document.getElementById('gen-qty').value = qty;
 
         const grade = ui.genGrade;
         const defectReason = (grade === 'G1') ? '' : (document.getElementById('gen-defect-reason').value || '');
         const notes = (grade === 'G1') ? '' : (document.getElementById('gen-notes').value || '').trim();
-        const seqKey = model.code + '_' + yymmdd;
+        const seqKey = model.code + '_' + mmyydd;
         let lastSeq = state.sequences[seqKey] || 0;
+        const batchCtx = getActiveBatchContext();
 
         const created = [];
         for (let i = 0; i < qty; i++) {
           lastSeq += 1;
           const seqStr = String(lastSeq).padStart(4, '0');
-          const barcode = model.code + '-' + yymmdd + '-' + grade + '-' + seqStr;
+          const barcode = model.code + '-' + mmyydd + '-' + grade + '-' + seqStr;
           const piece = {
             barcode: barcode,
             modelCode: model.code,
@@ -400,6 +485,8 @@
             defectReason: defectReason,
             notes: notes,
             inspector: state.inspectorName,
+            productionNumber: batchCtx.productionNumber,
+            rawMaterials: batchCtx.rawMaterials,
             createdAt: new Date().toISOString()
           };
           state.pieces.unshift(piece);
@@ -416,7 +503,8 @@
             quantity: qty,
             defectReason: defectReason,
             notes: notes,
-            inspector: state.inspectorName
+            inspector: state.inspectorName,
+            productionNumber: batchCtx.productionNumber || null
           }).then(serverPieces => {
             if (Array.isArray(serverPieces) && serverPieces.length) {
               const serverCodes = serverPieces.map(p => p.barcode);
@@ -437,25 +525,26 @@
         const autoPrintEl = document.getElementById('chk-autoprint-cmd');
         const autoPrint = autoPrintEl ? autoPrintEl.checked : true;
         const gradeLabel = (GRADE_META[grade] && GRADE_META[grade].label) || grade;
+        const batchCtx = getActiveBatchContext();
 
         const finishSuccess = (piece) => {
           state.pieces = state.pieces.filter(p => p.barcode !== piece.barcode);
           state.pieces.unshift(piece);
-          const seqKey = piece.modelCode + '_' + isoToYYMMDD(piece.prodDate);
+          const seqKey = piece.modelCode + '_' + isoToMMYYDD(piece.prodDate);
           state.sequences[seqKey] = Math.max(state.sequences[seqKey] || 0, piece.seq || 0);
           saveState();
           playBeep(piece.grade);
           speakFeedback(piece.modelCode + ' ' + gradeLabel);
           renderLastScanBanner('recorded', piece);
           renderAll();
-          showToast('1-Scan Recorded: ' + piece.barcode + ' (' + gradeLabel + ')', 'success');
+          showToast('1-Scan Recorded: ' + piece.barcode + ' (' + grade + ')', 'success');
           if (autoPrint) {
             printLabels([piece.barcode]);
           }
         };
 
         if (backendOnline && window.InspectoAPI) {
-          window.InspectoAPI.commandScan(cmdCode, prodDate, state.inspectorName)
+          window.InspectoAPI.commandScan(cmdCode, prodDate, state.inspectorName, batchCtx.productionNumber || null)
             .then(res => {
               if (res && res.piece) {
                 finishSuccess(res.piece);
@@ -479,11 +568,11 @@
           showToast('Model ' + modelCode + ' not found in local DB', 'error');
           return;
         }
-        const yymmdd = isoToYYMMDD(prodDate);
-        const seqKey = model.code + '_' + yymmdd;
+        const mmyydd = isoToMMYYDD(prodDate);
+        const seqKey = model.code + '_' + mmyydd;
         const nextSeq = (state.sequences[seqKey] || 0) + 1;
         state.sequences[seqKey] = nextSeq;
-        const barcode = model.code + '-' + yymmdd + '-' + grade + '-' + String(nextSeq).padStart(4, '0');
+        const barcode = model.code + '-' + mmyydd + '-' + grade + '-' + String(nextSeq).padStart(4, '0');
         const now = new Date();
         const piece = {
           barcode: barcode,
@@ -500,6 +589,8 @@
           defectReason: '',
           notes: '1-Scan Command Mode',
           inspector: state.inspectorName,
+          productionNumber: batchCtx.productionNumber,
+          rawMaterials: batchCtx.rawMaterials,
           createdAt: now.toISOString()
         };
         finishSuccess(piece);
@@ -612,7 +703,7 @@
           existing.inspector = state.inspectorName;
           saveState();
           if (backendOnline && window.InspectoAPI) {
-            window.InspectoAPI.scanPiece(existing.barcode, state.inspectorName).catch(() => {});
+            window.InspectoAPI.scanPiece(existing.barcode, state.inspectorName, existing.productionNumber || state.activeProductionNumber || null).catch(() => {});
           }
           renderLastScanBanner('recorded', existing);
           playBeep(existing.grade);
@@ -624,8 +715,9 @@
         // Not in local DB yet, but valid Inspecto barcode format -> auto-register & record!
         if (parsed) {
           const m = findModel(parsed.modelCode);
-          const seqKey = parsed.modelCode + '_' + parsed.yymmdd;
+          const seqKey = parsed.modelCode + '_' + parsed.dateToken;
           state.sequences[seqKey] = Math.max(state.sequences[seqKey] || 0, parsed.seq);
+          const batchCtx = getActiveBatchContext();
           const newPiece = {
             barcode: parsed.barcode,
             modelCode: parsed.modelCode,
@@ -641,12 +733,14 @@
             defectReason: '',
             notes: 'Scanned directly via barcode',
             inspector: state.inspectorName,
+            productionNumber: batchCtx.productionNumber,
+            rawMaterials: batchCtx.rawMaterials,
             createdAt: now.toISOString()
           };
           state.pieces.unshift(newPiece);
           saveState();
           if (backendOnline && window.InspectoAPI) {
-            window.InspectoAPI.scanPiece(newPiece.barcode, state.inspectorName).catch(() => {});
+            window.InspectoAPI.scanPiece(newPiece.barcode, state.inspectorName, batchCtx.productionNumber || null).catch(() => {});
           }
           renderLastScanBanner('recorded', newPiece);
           playBeep(newPiece.grade);
@@ -657,7 +751,7 @@
 
         renderLastScanBanner('invalid', { barcode: code });
         playBeep('error');
-        showToast('Invalid barcode format. Expected MODEL-YYMMDD-G1|G2|SC-SEQ', 'error');
+        showToast('Invalid barcode format. Expected MODEL-MMYYDD-G1|G2|SC-SEQ', 'error');
       }
 
       function printLabels(barcodes) {
@@ -668,24 +762,46 @@
         const sizeVal = document.getElementById('gen-label-size').value || '60x30';
         const dims = sizeVal.split('x');
         const sheet = document.getElementById('print-sheet');
-        const html = barcodes.map(bc => {
+        sheet.replaceChildren();
+
+        // Thermal label intentionally omits production date, full grade wording, and material data
+        barcodes.forEach(bc => {
           const p = state.pieces.find(x => x.barcode === bc);
-          if (!p) return '';
+          if (!p) return;
           const g = GRADE_META[p.grade] || GRADE_META.G1;
-          return '<div class="print-label-item" style="width:' + dims[0] + 'mm;">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;margin-bottom:2px;">' +
-              '<span>' + escapeHtml(p.modelCode) + ' • ' + escapeHtml(p.material) + '</span>' +
-              '<span style="border:1px solid #000;padding:0 4px;border-radius:3px;">' + g.code + ' ' + g.label.toUpperCase() + '</span>' +
-            '</div>' +
-            '<div style="font-size:9px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(p.nameEn) + (p.nameAr ? ' — ' + escapeHtml(p.nameAr) : '') + '</div>' +
-            generateCode128SVG(p.barcode, 44) +
-            '<div style="display:flex;justify-content:space-between;font-family:monospace;font-size:9px;font-weight:700;margin-top:2px;">' +
-              '<span>' + escapeHtml(p.barcode) + '</span>' +
-              '<span>PROD: ' + escapeHtml(p.prodDate) + '</span>' +
-            '</div>' +
-          '</div>';
-        }).join('');
-        sheet.innerHTML = html;
+
+          const item = document.createElement('div');
+          item.className = 'print-label-item';
+          item.style.width = dims[0] + 'mm';
+
+          const top = document.createElement('div');
+          top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;margin-bottom:2px;';
+          const modelSpan = document.createElement('span');
+          modelSpan.textContent = p.modelCode;
+          const gradeSpan = document.createElement('span');
+          gradeSpan.style.cssText = 'border:1px solid #000;padding:0 4px;border-radius:3px;';
+          gradeSpan.textContent = g.code;
+          top.appendChild(modelSpan);
+          top.appendChild(gradeSpan);
+
+          const nameDiv = document.createElement('div');
+          nameDiv.style.cssText = 'font-size:10px;font-weight:600;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;';
+          if (p.nameAr) nameDiv.setAttribute('dir', 'rtl');
+          nameDiv.textContent = p.nameAr || p.nameEn;
+
+          const svgNode = createCode128SVGNode(p.barcode, 44);
+
+          const bottom = document.createElement('div');
+          bottom.style.cssText = 'text-align:center;font-family:monospace;font-size:9px;font-weight:700;margin-top:2px;';
+          bottom.textContent = p.barcode;
+
+          item.appendChild(top);
+          item.appendChild(nameDiv);
+          if (svgNode) item.appendChild(svgNode);
+          item.appendChild(bottom);
+          sheet.appendChild(item);
+        });
+
         document.body.classList.add('printing-labels');
         setTimeout(() => {
           window.print();
@@ -703,19 +819,20 @@
           { code: 'HT105J', g1: 3, g2: 1, sc: 0, defect: 'Surface Tear / Cut' },
           { code: 'RC901',  g1: 5, g2: 0, sc: 1, defect: 'Density / Hardness Off' }
         ];
-        const yymmdd = isoToYYMMDD(today);
+        const mmyydd = isoToMMYYDD(today);
         const nowTime = new Date().toTimeString().slice(0, 8);
+        const batchCtx = getActiveBatchContext();
         let added = 0;
 
         sampleSpecs.forEach(spec => {
           const m = findModel(spec.code);
           if (!m) return;
-          const seqKey = m.code + '_' + yymmdd;
+          const seqKey = m.code + '_' + mmyydd;
           let seq = state.sequences[seqKey] || 0;
           [['G1', spec.g1], ['G2', spec.g2], ['SC', spec.sc]].forEach(([grade, count]) => {
             for (let i = 0; i < count; i++) {
               seq += 1;
-              const barcode = m.code + '-' + yymmdd + '-' + grade + '-' + String(seq).padStart(4, '0');
+              const barcode = m.code + '-' + mmyydd + '-' + grade + '-' + String(seq).padStart(4, '0');
               state.pieces.unshift({
                 barcode: barcode,
                 modelCode: m.code,
@@ -731,6 +848,8 @@
                 defectReason: grade === 'G1' ? '' : spec.defect,
                 notes: 'Sample shift record',
                 inspector: state.inspectorName,
+                productionNumber: batchCtx.productionNumber,
+                rawMaterials: batchCtx.rawMaterials,
                 createdAt: new Date().toISOString()
               });
               added += 1;
@@ -789,6 +908,52 @@
         matEl.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold border ' + (MAT_BADGE[m.material] || MAT_BADGE['Foam']);
       }
 
+      function buildRawMaterialsSectionNode(piece) {
+        const mats = Array.isArray(piece.rawMaterials) ? piece.rawMaterials : [];
+        const wrap = document.createElement('div');
+        wrap.className = 'mt-2.5 pt-2.5 border-t border-slate-200/70';
+
+        const heading = document.createElement('div');
+        heading.className = 'flex items-center justify-between gap-2 mb-1.5';
+        const lbl = document.createElement('span');
+        lbl.className = 'text-[10px] uppercase font-bold tracking-wider text-slate-500';
+        lbl.textContent = 'Materials Used in This Piece';
+        heading.appendChild(lbl);
+        if (piece.productionNumber) {
+          const pnBadge = document.createElement('span');
+          pnBadge.className = 'px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 font-mono text-[10px] font-bold';
+          pnBadge.textContent = 'Prod #: ' + piece.productionNumber;
+          heading.appendChild(pnBadge);
+        }
+        wrap.appendChild(heading);
+
+        if (mats.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'text-[11px] text-slate-500 italic';
+          empty.textContent = piece.productionNumber
+            ? 'No raw materials configured for batch ' + piece.productionNumber + '.'
+            : 'No production batch materials linked to this piece.';
+          wrap.appendChild(empty);
+          return wrap;
+        }
+
+        const list = document.createElement('div');
+        list.className = 'flex flex-wrap gap-1.5';
+        mats.forEach(m => {
+          const pill = document.createElement('span');
+          const cls = MAT_BADGE[m.category] || MAT_BADGE['Both'];
+          pill.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-semibold ' + cls;
+          let txt = (m.name || m.code || 'Material');
+          if (m.code && m.name) txt = m.code + ' — ' + m.name;
+          if (m.lotNumber) txt += ' (Lot: ' + m.lotNumber + ')';
+          if (m.ratio) txt += ' [' + m.ratio + ']';
+          pill.textContent = txt;
+          list.appendChild(pill);
+        });
+        wrap.appendChild(list);
+        return wrap;
+      }
+
       function renderBatchPreview() {
         const grid = document.getElementById('batch-preview-grid');
         const batchPieces = ui.currentBatchBarcodes
@@ -799,33 +964,78 @@
         document.getElementById('btn-print-batch').disabled = batchPieces.length === 0;
         document.getElementById('btn-scan-all-batch').disabled = batchPieces.filter(p => p.status !== 'SCANNED').length === 0;
 
+        grid.replaceChildren();
         if (batchPieces.length === 0) {
-          grid.innerHTML = '<div class="col-span-full rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">Select a model, QC grade, and production date above, then click <strong>Generate Unique Barcodes</strong> to create scannable Code 128 piece labels.</div>';
+          const empty = document.createElement('div');
+          empty.className = 'col-span-full rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500';
+          empty.textContent = 'Select a model, QC grade, and production date above, then click Generate Unique Barcodes to create scannable Code 128 piece labels.';
+          grid.appendChild(empty);
           return;
         }
 
-        grid.innerHTML = batchPieces.map(p => {
+        // Barcode label cards intentionally omit production date, full grade wording, and material data
+        batchPieces.forEach(p => {
           const g = GRADE_META[p.grade] || GRADE_META.G1;
           const isScanned = p.status === 'SCANNED';
-          return '<div class="barcode-label-card rounded-xl p-3 shadow-xs flex flex-col gap-1.5">' +
-            '<div class="flex items-center justify-between gap-1">' +
-              '<span class="font-mono text-xs font-extrabold">' + escapeHtml(p.modelCode) + '</span>' +
-              '<span class="' + g.labelClass + ' px-1.5 py-0.5 rounded text-[10px] font-bold uppercase">' + g.code + ' • ' + g.label + '</span>' +
-            '</div>' +
-            '<div class="text-[11px] font-medium truncate">' + escapeHtml(p.nameEn) + '</div>' +
-            '<div class="my-0.5">' + generateCode128SVG(p.barcode, 44) + '</div>' +
-            '<div class="flex items-center justify-between text-[10px] font-mono font-bold">' +
-              '<span>' + escapeHtml(p.barcode) + '</span>' +
-              '<span class="label-muted">PROD ' + escapeHtml(p.prodDate) + '</span>' +
-            '</div>' +
-            '<div class="pt-1.5 mt-0.5 border-t border-slate-200 flex items-center justify-between gap-1.5 no-print">' +
-              (isScanned
-                ? '<span class="text-[10px] font-bold text-emerald-700 flex items-center gap-1">✓ Scanned (' + escapeHtml(p.qcDate) + ')</span>'
-                : '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 !text-white text-[10px] font-semibold transition">Simulate Scan</button>') +
-              '<button type="button" data-print-one="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold transition">Print</button>' +
-            '</div>' +
-          '</div>';
-        }).join('');
+
+          const card = document.createElement('div');
+          card.className = 'barcode-label-card rounded-xl p-3 shadow-xs flex flex-col gap-1.5';
+
+          const top = document.createElement('div');
+          top.className = 'flex items-center justify-between gap-1';
+          const codeSpan = document.createElement('span');
+          codeSpan.className = 'font-mono text-xs font-extrabold';
+          codeSpan.textContent = p.modelCode;
+          const gradeSpan = document.createElement('span');
+          gradeSpan.className = g.labelClass + ' px-1.5 py-0.5 rounded text-[10px] font-bold uppercase';
+          gradeSpan.textContent = g.code;
+          top.appendChild(codeSpan);
+          top.appendChild(gradeSpan);
+
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'text-xs font-semibold truncate text-right';
+          if (p.nameAr) nameDiv.setAttribute('dir', 'rtl');
+          nameDiv.textContent = p.nameAr || p.nameEn;
+
+          const svgWrap = document.createElement('div');
+          svgWrap.className = 'my-0.5';
+          const svgNode = createCode128SVGNode(p.barcode, 44);
+          if (svgNode) svgWrap.appendChild(svgNode);
+
+          const bcRow = document.createElement('div');
+          bcRow.className = 'text-center text-[10px] font-mono font-bold';
+          bcRow.textContent = p.barcode;
+
+          const actions = document.createElement('div');
+          actions.className = 'pt-1.5 mt-0.5 border-t border-slate-200 flex items-center justify-between gap-1.5 no-print';
+          if (isScanned) {
+            const scannedSpan = document.createElement('span');
+            scannedSpan.className = 'text-[10px] font-bold text-emerald-700 flex items-center gap-1';
+            scannedSpan.textContent = '✓ Scanned (' + (p.qcDate || '') + ')';
+            actions.appendChild(scannedSpan);
+          } else {
+            const simBtn = document.createElement('button');
+            simBtn.type = 'button';
+            simBtn.dataset.simScan = p.barcode;
+            simBtn.className = 'px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 !text-white text-[10px] font-semibold transition';
+            simBtn.textContent = 'Simulate Scan';
+            actions.appendChild(simBtn);
+          }
+
+          const printBtn = document.createElement('button');
+          printBtn.type = 'button';
+          printBtn.dataset.printOne = p.barcode;
+          printBtn.className = 'px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold transition';
+          printBtn.textContent = 'Print';
+          actions.appendChild(printBtn);
+
+          card.appendChild(top);
+          card.appendChild(nameDiv);
+          card.appendChild(svgWrap);
+          card.appendChild(bcRow);
+          card.appendChild(actions);
+          grid.appendChild(card);
+        });
       }
 
       function renderLastScanBanner(kind, piece) {
@@ -877,7 +1087,7 @@
           title.appendChild(mono);
           const hint = document.createElement('p');
           hint.className = 'mt-1';
-          hint.textContent = piece.errorMsg || 'Expected format: MODEL-YYMMDD-G1|G2|SC-SEQ, CMD-MODEL-G1|G2|SC, or CMD-UNDO.';
+          hint.textContent = piece.errorMsg || 'Expected format: MODEL-MMYYDD-G1|G2|SC-SEQ, CMD-MODEL-G1|G2|SC, or CMD-UNDO.';
           box.appendChild(title);
           box.appendChild(hint);
           return;
@@ -895,13 +1105,15 @@
             '<div class="flex items-center gap-2">' + headerBadge + '<span class="font-mono font-bold text-slate-900 text-sm">' + escapeHtml(piece.barcode) + '</span></div>' +
             '<span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ' + g.badgeClass + '">' + g.label + ' (' + g.code + ')</span>' +
           '</div>' +
-          '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-slate-700">' +
+          '<div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-slate-700">' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Model</span><strong class="text-slate-900">' + escapeHtml(piece.modelCode) + '</strong> — ' + escapeHtml(piece.nameEn) + '</div>' +
-            '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Material</span><strong class="text-slate-900">' + escapeHtml(piece.material) + '</strong></div>' +
+            '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Production #</span><strong class="text-slate-900 font-mono">' + escapeHtml(piece.productionNumber || '—') + '</strong></div>' +
+            '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Line Material</span><strong class="text-slate-900">' + escapeHtml(piece.material) + '</strong></div>' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Production Date</span><strong class="text-slate-900 font-mono">' + escapeHtml(piece.prodDate) + '</strong></div>' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">QC Inspect Date</span><strong class="text-slate-900 font-mono">' + (piece.qcDate ? escapeHtml(piece.qcDate + (piece.qcTime ? ' ' + piece.qcTime : '')) : 'Not scanned yet') + '</strong></div>' +
           '</div>' +
           (piece.defectReason ? '<div class="mt-2 pt-2 border-t border-slate-200/70 text-[11px]"><strong>Defect:</strong> ' + escapeHtml(piece.defectReason) + (piece.notes ? ' — ' + escapeHtml(piece.notes) : '') + '</div>' : '');
+        box.appendChild(buildRawMaterialsSectionNode(piece));
       }
 
       function renderWorkstationKPIsAndFeed() {
@@ -923,13 +1135,18 @@
 
         const tbody = document.getElementById('recent-scans-tbody');
         const scannedAll = state.pieces.filter(p => p.status === 'SCANNED').slice(0, 30);
+        ui.visibleIds.recentScans = scannedAll.map(p => p.barcode);
         if (scannedAll.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No pieces scanned yet. Generate a barcode on the left and click <strong>Simulate Scan</strong> or scan with your USB barcode reader.</td></tr>';
+          ui.selections.recentScans.clear();
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No pieces scanned yet. Generate a barcode on the left and click <strong>Simulate Scan</strong> or scan with your USB barcode reader.</td></tr>';
+          syncSelectionUI('recentScans');
           return;
         }
         tbody.innerHTML = scannedAll.map(p => {
           const g = GRADE_META[p.grade] || GRADE_META.G1;
+          const checked = ui.selections.recentScans.has(p.barcode) ? ' checked' : '';
           return '<tr class="hover:bg-slate-50">' +
+            '<td class="w-9 px-3 py-2.5"><input type="checkbox" data-select-group="recentScans" data-select-id="' + escapeHtml(p.barcode) + '"' + checked + ' class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></td>' +
             '<td class="px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">' +
               '<button type="button" data-trace-bc="' + escapeHtml(p.barcode) + '" class="hover:text-blue-600 underline decoration-dotted">' + escapeHtml(p.barcode) + '</button>' +
             '</td>' +
@@ -941,6 +1158,7 @@
             '</td>' +
           '</tr>';
         }).join('');
+        syncSelectionUI('recentScans');
       }
 
       function renderLookupResult(rawCode) {
@@ -955,7 +1173,7 @@
         const parsed = parseBarcodeString(code);
 
         if (!found && !parsed) {
-          box.innerHTML = '<div class="text-rose-700 font-semibold text-xs">No piece found matching <span class="font-mono">' + escapeHtml(code) + '</span>, and it does not match the Inspecto barcode pattern (MODEL-YYMMDD-G1|G2|SC-SEQ).</div>';
+          box.innerHTML = '<div class="text-rose-700 font-semibold text-xs">No piece found matching <span class="font-mono">' + escapeHtml(code) + '</span>, and it does not match the Inspecto barcode pattern (MODEL-MMYYDD-G1|G2|SC-SEQ).</div>';
           return;
         }
 
@@ -975,22 +1193,26 @@
             seq: parsed.seq,
             defectReason: '',
             notes: 'Decoded directly from barcode string (not recorded in local browser DB).',
-            inspector: '—'
+            inspector: '—',
+            productionNumber: '',
+            rawMaterials: []
           };
         })();
 
         const g = GRADE_META[p.grade] || GRADE_META.G1;
         box.innerHTML =
           '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">' +
-            '<div class="lg:col-span-8 space-y-3">' +
+            '<div id="lookup-details-col" class="lg:col-span-8 space-y-3">' +
               '<div class="flex flex-wrap items-center gap-2">' +
                 '<span class="font-mono text-base font-extrabold text-slate-900">' + escapeHtml(p.barcode) + '</span>' +
                 '<span class="px-2.5 py-0.5 rounded-full border text-xs font-bold ' + g.badgeClass + '">' + g.label + ' (' + g.code + ' • ' + g.ar + ')</span>' +
                 '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ' + (p.status === 'SCANNED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700') + '">' + escapeHtml(p.status) + '</span>' +
+                (p.productionNumber ? '<span class="px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 font-mono text-[11px] font-bold">Prod #: ' + escapeHtml(p.productionNumber) + '</span>' : '') +
               '</div>' +
-              '<div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">' +
+              '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">' +
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Model Number</span><p class="font-mono font-bold text-sm text-blue-700 mt-0.5">' + escapeHtml(p.modelCode) + '</p><p class="text-slate-600 mt-0.5">' + escapeHtml(p.nameEn) + '</p>' + (p.nameAr ? '<p class="text-slate-500" dir="rtl">' + escapeHtml(p.nameAr) + '</p>' : '') + '</div>' +
-                '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of Production</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + escapeHtml(p.prodDate) + '</p><p class="text-slate-500 mt-0.5">Piece #' + String(p.seq).padStart(4, '0') + ' • ' + escapeHtml(p.material) + '</p></div>' +
+                '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Production Number</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + escapeHtml(p.productionNumber || 'Unassigned') + '</p><p class="text-slate-500 mt-0.5">' + escapeHtml(p.material) + '</p></div>' +
+                '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of Production</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + escapeHtml(p.prodDate) + '</p><p class="text-slate-500 mt-0.5">Piece #' + String(p.seq).padStart(4, '0') + '</p></div>' +
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of QC Inspect</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + (p.qcDate ? escapeHtml(p.qcDate) : 'Not Scanned Yet') + '</p><p class="text-slate-500 mt-0.5">' + (p.qcTime ? 'Time: ' + escapeHtml(p.qcTime) + ' • ' : '') + escapeHtml(p.inspector || '—') + '</p></div>' +
               '</div>' +
               (p.defectReason || p.notes ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-slate-200 p-3"><strong>Defect / Notes:</strong> ' + escapeHtml([p.defectReason, p.notes].filter(Boolean).join(' — ')) + '</div>' : '') +
@@ -998,6 +1220,7 @@
             '<div class="lg:col-span-4">' +
               '<div class="barcode-label-card rounded-xl p-3.5 shadow-xs space-y-1.5">' +
                 '<div class="flex items-center justify-between text-xs font-bold"><span>' + escapeHtml(p.modelCode) + '</span><span class="' + g.labelClass + ' px-1.5 py-0.5 rounded text-[10px]">' + g.code + '</span></div>' +
+                '<div class="text-xs font-semibold truncate text-right" dir="' + (p.nameAr ? 'rtl' : 'ltr') + '">' + escapeHtml(p.nameAr || p.nameEn) + '</div>' +
                 generateCode128SVG(p.barcode, 50) +
                 '<div class="text-center font-mono text-[11px] font-bold">' + escapeHtml(p.barcode) + '</div>' +
                 '<div class="pt-2 flex justify-center gap-2 no-print">' +
@@ -1007,6 +1230,15 @@
               '</div>' +
             '</div>' +
           '</div>';
+        const detailsCol = document.getElementById('lookup-details-col');
+        if (detailsCol) {
+          const matsCard = document.createElement('div');
+          matsCard.className = 'bg-white rounded-xl border border-slate-200 p-3';
+          const matsSection = buildRawMaterialsSectionNode(p);
+          matsSection.className = '';
+          matsCard.appendChild(matsSection);
+          detailsCol.appendChild(matsCard);
+        }
       }
 
       function renderRegistryTable() {
@@ -1025,18 +1257,24 @@
 
         document.getElementById('registry-count').textContent = list.length;
         const tbody = document.getElementById('registry-tbody');
-        if (list.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">No piece records match the current filters.</td></tr>';
+        const visibleList = list.slice(0, 150);
+        ui.visibleIds.registry = visibleList.map(p => p.barcode);
+        if (visibleList.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center text-slate-500">No piece records match the current filters.</td></tr>';
+          syncSelectionUI('registry');
           return;
         }
-        tbody.innerHTML = list.slice(0, 150).map(p => {
+        tbody.innerHTML = visibleList.map(p => {
           const g = GRADE_META[p.grade] || GRADE_META.G1;
           const mCls = MAT_BADGE[p.material] || MAT_BADGE['Foam'];
+          const checked = ui.selections.registry.has(p.barcode) ? ' checked' : '';
           return '<tr class="hover:bg-slate-50">' +
+            '<td class="w-9 px-3 py-2.5"><input type="checkbox" data-select-group="registry" data-select-id="' + escapeHtml(p.barcode) + '"' + checked + ' class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></td>' +
             '<td class="px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">' +
               '<button type="button" data-trace-bc="' + escapeHtml(p.barcode) + '" class="hover:text-blue-600 underline decoration-dotted">' + escapeHtml(p.barcode) + '</button>' +
             '</td>' +
             '<td class="px-3 py-2.5"><span class="font-bold text-slate-800">' + escapeHtml(p.modelCode) + '</span> <span class="text-slate-500">— ' + escapeHtml(p.nameEn) + '</span></td>' +
+            '<td class="px-3 py-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">' + (p.productionNumber ? escapeHtml(p.productionNumber) : '<span class="text-slate-400">—</span>') + '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + mCls + '">' + escapeHtml(p.material) + '</span></td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass + '">' + g.code + ' • ' + g.label + '</span></td>' +
             '<td class="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">' + escapeHtml(p.prodDate) + '</td>' +
@@ -1045,9 +1283,11 @@
             '<td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">' +
               '<button type="button" data-print-one="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold">Print</button>' +
               (p.status !== 'SCANNED' ? '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold">Scan</button>' : '') +
+              '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold">Delete</button>' +
             '</td>' +
           '</tr>';
         }).join('');
+        syncSelectionUI('registry');
       }
 
       function getFilteredReportData() {
@@ -1206,13 +1446,17 @@
 
         document.getElementById('nav-models-count').textContent = state.models.length;
         const tbody = document.getElementById('models-tbody');
+        ui.visibleIds.models = filtered.map(m => m.code);
         if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No models match your search.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No models match your search.</td></tr>';
+          syncSelectionUI('models');
           return;
         }
         tbody.innerHTML = filtered.map(m => {
           const mCls = MAT_BADGE[m.material] || MAT_BADGE['Foam'];
+          const checked = ui.selections.models.has(m.code) ? ' checked' : '';
           return '<tr class="hover:bg-slate-50">' +
+            '<td class="w-9 px-3 py-2.5"><input type="checkbox" data-select-group="models" data-select-id="' + escapeHtml(m.code) + '"' + checked + ' class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></td>' +
             '<td class="px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">' + escapeHtml(m.code) + '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + mCls + '">' + escapeHtml(m.material) + '</span></td>' +
             '<td class="px-3 py-2.5 font-medium text-slate-800">' + escapeHtml(m.nameEn) + '</td>' +
@@ -1224,6 +1468,7 @@
             '</td>' +
           '</tr>';
         }).join('');
+        syncSelectionUI('models');
       }
 
       function exportReportCSV() {
@@ -1539,13 +1784,365 @@
         }, 80);
       }
 
+      // =====================================================================
+      // RAW MATERIALS & PRODUCTION BATCHES UI
+      // =====================================================================
+      function renderActiveBatchBar() {
+        const select = document.getElementById('active-batch-select');
+        const badge = document.getElementById('active-batch-mats-badge');
+        const editBtn = document.getElementById('btn-edit-active-batch');
+        const navCount = document.getElementById('nav-materials-count');
+        if (navCount) navCount.textContent = state.rawMaterials.length;
+        if (!select) return;
+
+        select.replaceChildren();
+        const noneOpt = document.createElement('option');
+        noneOpt.value = '';
+        noneOpt.textContent = 'No Production Batch Selected';
+        select.appendChild(noneOpt);
+
+        state.batches.forEach(b => {
+          const opt = document.createElement('option');
+          opt.value = b.productionNumber;
+          const mCount = Array.isArray(b.materials) ? b.materials.length : 0;
+          opt.textContent = b.productionNumber + ' (' + b.materialCategory + ' • ' + mCount + ' mat' + (mCount === 1 ? '' : 's') + ')';
+          if (b.productionNumber === state.activeProductionNumber) opt.selected = true;
+          select.appendChild(opt);
+        });
+
+        const active = getActiveBatch();
+        if (editBtn) editBtn.disabled = !active;
+        if (badge) {
+          if (active) {
+            const count = Array.isArray(active.materials) ? active.materials.length : 0;
+            badge.textContent = count + ' material' + (count === 1 ? '' : 's') + ' configured (visible on scan)';
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+      }
+
+      function renderBatchesTable() {
+        const tbody = document.getElementById('batches-tbody');
+        if (!tbody) return;
+        tbody.replaceChildren();
+        ui.visibleIds.batches = state.batches.map(b => b.productionNumber);
+
+        if (state.batches.length === 0) {
+          ui.selections.batches.clear();
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.className = 'px-4 py-8 text-center text-slate-500';
+          td.textContent = 'No production batches yet. Click "Add Production Batch" to create a Production Number and configure its raw materials.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          syncSelectionUI('batches');
+          return;
+        }
+
+        state.batches.forEach(b => {
+          const isActive = b.productionNumber === state.activeProductionNumber || b.isActive;
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.appendChild(createSelectCell('batches', b.productionNumber));
+
+          // Production Number + Active badge
+          const tdPn = document.createElement('td');
+          tdPn.className = 'px-4 py-2.5 whitespace-nowrap';
+          const pnWrap = document.createElement('div');
+          pnWrap.className = 'flex items-center gap-2';
+          const pnCode = document.createElement('span');
+          pnCode.className = 'font-mono font-bold text-slate-900';
+          pnCode.textContent = b.productionNumber;
+          pnWrap.appendChild(pnCode);
+          if (isActive) {
+            const actBadge = document.createElement('span');
+            actBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase';
+            actBadge.textContent = 'Active';
+            pnWrap.appendChild(actBadge);
+          }
+          tdPn.appendChild(pnWrap);
+
+          // Category
+          const tdCat = document.createElement('td');
+          tdCat.className = 'px-3 py-2.5 whitespace-nowrap';
+          const catBadge = document.createElement('span');
+          catBadge.className = 'px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + (MAT_BADGE[b.materialCategory] || MAT_BADGE['All']);
+          catBadge.textContent = b.materialCategory || 'All';
+          tdCat.appendChild(catBadge);
+
+          // Configured Materials
+          const tdMats = document.createElement('td');
+          tdMats.className = 'px-3 py-2.5';
+          const mats = Array.isArray(b.materials) ? b.materials : [];
+          if (mats.length === 0) {
+            const none = document.createElement('span');
+            none.className = 'text-slate-400 italic';
+            none.textContent = 'No materials configured';
+            tdMats.appendChild(none);
+          } else {
+            const wrap = document.createElement('div');
+            wrap.className = 'flex flex-wrap gap-1';
+            mats.forEach(m => {
+              const pill = document.createElement('span');
+              pill.className = 'px-2 py-0.5 rounded-md border text-[10px] font-semibold ' + (MAT_BADGE[m.category] || MAT_BADGE['Both']);
+              let label = m.code + ' • ' + m.name;
+              if (m.lotNumber) label += ' (Lot ' + m.lotNumber + ')';
+              if (m.ratio) label += ' [' + m.ratio + ']';
+              pill.textContent = label;
+              wrap.appendChild(pill);
+            });
+            tdMats.appendChild(wrap);
+          }
+
+          // Notes
+          const tdNotes = document.createElement('td');
+          tdNotes.className = 'px-3 py-2.5 text-slate-600 max-w-[220px] truncate';
+          tdNotes.textContent = b.notes || '—';
+
+          // Actions
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap space-x-1';
+          if (!isActive) {
+            const actBtn = document.createElement('button');
+            actBtn.type = 'button';
+            actBtn.dataset.activateBatch = b.productionNumber;
+            actBtn.className = 'px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition';
+            actBtn.textContent = 'Set Active';
+            tdAct.appendChild(actBtn);
+          }
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.dataset.editBatch = b.productionNumber;
+          editBtn.className = 'px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition';
+          editBtn.textContent = 'Configure';
+          tdAct.appendChild(editBtn);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.dataset.delBatch = b.productionNumber;
+          delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition';
+          delBtn.textContent = 'Delete';
+          tdAct.appendChild(delBtn);
+
+          tr.appendChild(tdPn);
+          tr.appendChild(tdCat);
+          tr.appendChild(tdMats);
+          tr.appendChild(tdNotes);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+        syncSelectionUI('batches');
+      }
+
+      function renderRawMaterialsTable() {
+        const tbody = document.getElementById('raw-materials-tbody');
+        if (!tbody) return;
+        const searchEl = document.getElementById('raw-mat-search');
+        const search = (searchEl ? searchEl.value : '').trim().toLowerCase();
+
+        const list = state.rawMaterials.filter(m => {
+          if (ui.rmCategory !== 'ALL' && m.category !== ui.rmCategory) return false;
+          if (!search) return true;
+          return (m.code && m.code.toLowerCase().includes(search)) ||
+                 (m.name && m.name.toLowerCase().includes(search)) ||
+                 (m.supplier && m.supplier.toLowerCase().includes(search));
+        });
+
+        tbody.replaceChildren();
+        ui.visibleIds.rawMaterials = list.map(m => String(m.id));
+        if (list.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 8;
+          td.className = 'px-4 py-8 text-center text-slate-500';
+          td.textContent = 'No raw materials match the current filter.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          syncSelectionUI('rawMaterials');
+          return;
+        }
+
+        list.forEach(m => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.appendChild(createSelectCell('rawMaterials', String(m.id)));
+
+          const tdCode = document.createElement('td');
+          tdCode.className = 'px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap';
+          tdCode.textContent = m.code;
+
+          const tdName = document.createElement('td');
+          tdName.className = 'px-3 py-2.5 font-semibold text-slate-800';
+          tdName.textContent = m.name;
+
+          const tdCat = document.createElement('td');
+          tdCat.className = 'px-3 py-2.5 whitespace-nowrap';
+          const catSpan = document.createElement('span');
+          catSpan.className = 'px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + (MAT_BADGE[m.category] || MAT_BADGE['Both']);
+          catSpan.textContent = m.category;
+          tdCat.appendChild(catSpan);
+
+          const tdSup = document.createElement('td');
+          tdSup.className = 'px-3 py-2.5 text-slate-600';
+          tdSup.textContent = m.supplier || '—';
+
+          const tdUnit = document.createElement('td');
+          tdUnit.className = 'px-3 py-2.5 font-mono text-slate-600 whitespace-nowrap';
+          tdUnit.textContent = m.unit || 'kg';
+
+          const tdNotes = document.createElement('td');
+          tdNotes.className = 'px-3 py-2.5 text-slate-500 max-w-[200px] truncate';
+          tdNotes.textContent = m.notes || '—';
+
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap space-x-1';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.dataset.editRawMat = String(m.id);
+          editBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition';
+          editBtn.textContent = 'Edit';
+          tdAct.appendChild(editBtn);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.dataset.delRawMat = String(m.id);
+          delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition';
+          delBtn.textContent = 'Remove';
+          tdAct.appendChild(delBtn);
+
+          tr.appendChild(tdCode);
+          tr.appendChild(tdName);
+          tr.appendChild(tdCat);
+          tr.appendChild(tdSup);
+          tr.appendChild(tdUnit);
+          tr.appendChild(tdNotes);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+        syncSelectionUI('rawMaterials');
+      }
+
+      function openRawMaterialModal(mat) {
+        const modal = document.getElementById('raw-material-modal');
+        document.getElementById('rm-modal-title').textContent = mat ? ('Edit Material ' + mat.code) : 'Add Raw Material';
+        document.getElementById('rm-edit-id').value = mat ? String(mat.id) : '';
+        document.getElementById('rm-code-input').value = mat ? mat.code : '';
+        document.getElementById('rm-cat-input').value = mat ? mat.category : 'Both';
+        document.getElementById('rm-name-input').value = mat ? mat.name : '';
+        document.getElementById('rm-supplier-input').value = mat ? (mat.supplier || '') : '';
+        document.getElementById('rm-unit-input').value = mat ? (mat.unit || 'kg') : 'kg';
+        document.getElementById('rm-notes-input').value = mat ? (mat.notes || '') : '';
+        modal.classList.remove('hidden');
+      }
+
+      function openBatchModal(batch) {
+        const modal = document.getElementById('batch-modal');
+        const isEdit = Boolean(batch);
+        document.getElementById('batch-modal-title').textContent = isEdit
+          ? ('Configure Batch ' + batch.productionNumber)
+          : 'Add Production Batch';
+        document.getElementById('batch-edit-orig-pn').value = isEdit ? batch.productionNumber : '';
+        const pnInput = document.getElementById('batch-pn-input');
+        pnInput.value = isEdit ? batch.productionNumber : '';
+        pnInput.readOnly = isEdit;
+        document.getElementById('batch-cat-input').value = isEdit ? (batch.materialCategory || 'All') : 'All';
+        document.getElementById('batch-notes-input').value = isEdit ? (batch.notes || '') : '';
+        document.getElementById('batch-active-chk').checked = isEdit ? Boolean(batch.isActive || batch.productionNumber === state.activeProductionNumber) : true;
+
+        const checklist = document.getElementById('batch-materials-checklist');
+        checklist.replaceChildren();
+        const existingMap = new Map();
+        if (isEdit && Array.isArray(batch.materials)) {
+          batch.materials.forEach(m => existingMap.set(Number(m.materialId), m));
+        }
+
+        if (state.rawMaterials.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'text-xs text-slate-500 italic p-3 rounded-xl border border-dashed border-slate-300 text-center';
+          empty.textContent = 'No raw materials in the library yet. Add materials in the Materials & Batches tab first.';
+          checklist.appendChild(empty);
+        } else {
+          state.rawMaterials.forEach(rm => {
+            const assigned = existingMap.get(Number(rm.id));
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl border border-slate-200 bg-slate-50/60';
+            row.dataset.rmRow = String(rm.id);
+
+            const left = document.createElement('label');
+            left.className = 'sm:col-span-6 flex items-center gap-2 cursor-pointer select-none text-xs';
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.className = 'batch-mat-chk rounded border-slate-300 text-blue-600 focus:ring-blue-500';
+            chk.dataset.materialId = String(rm.id);
+            chk.checked = Boolean(assigned);
+
+            const info = document.createElement('div');
+            info.className = 'min-w-0';
+            const topTxt = document.createElement('div');
+            topTxt.className = 'font-semibold text-slate-800 truncate';
+            topTxt.textContent = rm.code + ' — ' + rm.name;
+            const catTxt = document.createElement('div');
+            catTxt.className = 'text-[10px] text-slate-500';
+            catTxt.textContent = rm.category + (rm.supplier ? ' • ' + rm.supplier : '');
+            info.appendChild(topTxt);
+            info.appendChild(catTxt);
+            left.appendChild(chk);
+            left.appendChild(info);
+
+            const lotInput = document.createElement('input');
+            lotInput.type = 'text';
+            lotInput.placeholder = 'Lot # (optional)';
+            lotInput.value = assigned ? (assigned.lotNumber || '') : '';
+            lotInput.className = 'batch-mat-lot sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-mono';
+
+            const ratioInput = document.createElement('input');
+            ratioInput.type = 'text';
+            ratioInput.placeholder = 'Ratio / Qty (e.g. 60%)';
+            ratioInput.value = assigned ? (assigned.ratio || '') : '';
+            ratioInput.className = 'batch-mat-ratio sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]';
+
+            row.appendChild(left);
+            row.appendChild(lotInput);
+            row.appendChild(ratioInput);
+            checklist.appendChild(row);
+          });
+        }
+
+        modal.classList.remove('hidden');
+      }
+
+      async function activateProductionBatch(pn) {
+        const cleanPn = String(pn || '').trim().toUpperCase();
+        state.activeProductionNumber = cleanPn;
+        state.batches.forEach(b => {
+          b.isActive = Boolean(cleanPn && b.productionNumber === cleanPn);
+        });
+        saveState();
+        if (cleanPn && backendOnline && window.InspectoAPI) {
+          try {
+            await window.InspectoAPI.activateBatch(cleanPn);
+          } catch (_) {}
+        }
+        renderAll();
+        showToast(cleanPn ? ('Active Production Number set to ' + cleanPn) : 'Cleared active production number.', 'info');
+      }
+
       function renderAll() {
         document.getElementById('nav-inspector-name').textContent = state.inspectorName;
+        renderActiveBatchBar();
         renderModelDropdown();
         renderBatchPreview();
         renderWorkstationKPIsAndFeed();
         renderRegistryTable();
         renderModelsTable();
+        if (ui.activeTab === 'materials') {
+          renderBatchesTable();
+          renderRawMaterialsTable();
+        }
         if (ui.activeTab === 'report') renderReport();
         if (ui.activeTab === 'control-sheet') renderControlSheet();
         if (window.lucide) window.lucide.createIcons();
@@ -1565,6 +2162,10 @@
         document.querySelectorAll('.tab-pane').forEach(p => {
           p.classList.toggle('hidden', p.id !== 'pane-' + tabName);
         });
+        if (tabName === 'materials') {
+          renderBatchesTable();
+          renderRawMaterialsTable();
+        }
         if (tabName === 'report') renderReport();
         if (tabName === 'control-sheet') renderControlSheet();
         if (tabName === 'workstation' && document.getElementById('chk-autofocus').checked) {
@@ -1739,6 +2340,181 @@
         });
         document.getElementById('db-search').addEventListener('input', renderModelsTable);
 
+        // Active Production Batch Bar & Materials/Batches Tab Controls
+        const activeBatchSelect = document.getElementById('active-batch-select');
+        if (activeBatchSelect) {
+          activeBatchSelect.addEventListener('change', (e) => {
+            activateProductionBatch(e.target.value);
+          });
+        }
+        const btnQuickNewBatch = document.getElementById('btn-quick-new-batch');
+        if (btnQuickNewBatch) {
+          btnQuickNewBatch.addEventListener('click', () => openBatchModal(null));
+        }
+        const btnEditActiveBatch = document.getElementById('btn-edit-active-batch');
+        if (btnEditActiveBatch) {
+          btnEditActiveBatch.addEventListener('click', () => {
+            const active = getActiveBatch();
+            if (active) openBatchModal(active);
+          });
+        }
+        const btnOpenAddBatch = document.getElementById('btn-open-add-batch');
+        if (btnOpenAddBatch) {
+          btnOpenAddBatch.addEventListener('click', () => openBatchModal(null));
+        }
+        const btnOpenAddMat = document.getElementById('btn-open-add-material');
+        if (btnOpenAddMat) {
+          btnOpenAddMat.addEventListener('click', () => openRawMaterialModal(null));
+        }
+
+        document.querySelectorAll('[data-rm-cat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ui.rmCategory = btn.dataset.rmCat;
+            document.querySelectorAll('[data-rm-cat]').forEach(b => b.classList.toggle('active', b === btn));
+            renderRawMaterialsTable();
+          });
+        });
+        const rmSearchEl = document.getElementById('raw-mat-search');
+        if (rmSearchEl) rmSearchEl.addEventListener('input', renderRawMaterialsTable);
+
+        // Raw Material Modal
+        const rmModal = document.getElementById('raw-material-modal');
+        document.getElementById('btn-close-rm-modal').addEventListener('click', () => rmModal.classList.add('hidden'));
+        document.getElementById('btn-cancel-rm-modal').addEventListener('click', () => rmModal.classList.add('hidden'));
+        document.getElementById('raw-material-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const editId = document.getElementById('rm-edit-id').value;
+          const payload = {
+            code: document.getElementById('rm-code-input').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
+            name: document.getElementById('rm-name-input').value.trim(),
+            category: document.getElementById('rm-cat-input').value,
+            supplier: document.getElementById('rm-supplier-input').value.trim(),
+            unit: document.getElementById('rm-unit-input').value.trim() || 'kg',
+            notes: document.getElementById('rm-notes-input').value.trim()
+          };
+          if (!payload.code || !payload.name) return;
+
+          if (backendOnline && window.InspectoAPI) {
+            try {
+              if (editId) {
+                const updated = await window.InspectoAPI.updateMaterial(Number(editId), payload);
+                const idx = state.rawMaterials.findIndex(m => Number(m.id) === Number(editId));
+                if (idx >= 0) state.rawMaterials[idx] = updated;
+                showToast('Updated material ' + updated.code, 'success');
+              } else {
+                const created = await window.InspectoAPI.createMaterial(payload);
+                state.rawMaterials.push(created);
+                showToast('Added material ' + created.code, 'success');
+              }
+              const freshBatches = await window.InspectoAPI.listBatches();
+              if (Array.isArray(freshBatches)) state.batches = freshBatches;
+            } catch (err) {
+              showToast((err && err.message) || 'Failed to save material', 'error');
+              return;
+            }
+          } else {
+            if (editId) {
+              const idx = state.rawMaterials.findIndex(m => Number(m.id) === Number(editId));
+              if (idx >= 0) state.rawMaterials[idx] = Object.assign({}, state.rawMaterials[idx], payload);
+              showToast('Updated material ' + payload.code, 'success');
+            } else {
+              const nextId = state.rawMaterials.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
+              state.rawMaterials.push(Object.assign({ id: nextId, createdAt: new Date().toISOString() }, payload));
+              showToast('Added material ' + payload.code, 'success');
+            }
+          }
+          saveState();
+          rmModal.classList.add('hidden');
+          renderAll();
+        });
+
+        // Production Batch Modal
+        const batchModal = document.getElementById('batch-modal');
+        document.getElementById('btn-close-batch-modal').addEventListener('click', () => batchModal.classList.add('hidden'));
+        document.getElementById('btn-cancel-batch-modal').addEventListener('click', () => batchModal.classList.add('hidden'));
+        document.getElementById('batch-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const origPn = document.getElementById('batch-edit-orig-pn').value;
+          const pn = document.getElementById('batch-pn-input').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          if (!pn) {
+            showToast('Please enter a valid Production Number.', 'error');
+            return;
+          }
+          const materialCategory = document.getElementById('batch-cat-input').value;
+          const notes = document.getElementById('batch-notes-input').value.trim();
+          const isActive = document.getElementById('batch-active-chk').checked;
+
+          const selectedMaterials = [];
+          document.querySelectorAll('#batch-materials-checklist [data-rm-row]').forEach(row => {
+            const chk = row.querySelector('.batch-mat-chk');
+            if (chk && chk.checked) {
+              selectedMaterials.push({
+                materialId: Number(chk.dataset.materialId),
+                lotNumber: (row.querySelector('.batch-mat-lot').value || '').trim(),
+                ratio: (row.querySelector('.batch-mat-ratio').value || '').trim()
+              });
+            }
+          });
+
+          if (backendOnline && window.InspectoAPI) {
+            try {
+              if (origPn) {
+                await window.InspectoAPI.updateBatch(origPn, { materialCategory, notes, isActive, materials: selectedMaterials });
+              } else {
+                await window.InspectoAPI.createBatch({ productionNumber: pn, materialCategory, notes, isActive, materials: selectedMaterials });
+              }
+              const freshBatches = await window.InspectoAPI.listBatches();
+              if (Array.isArray(freshBatches)) {
+                state.batches = freshBatches;
+                const act = freshBatches.find(b => b.isActive);
+                state.activeProductionNumber = act ? act.productionNumber : '';
+              }
+              showToast((origPn ? 'Updated' : 'Created') + ' production batch ' + pn, 'success');
+            } catch (err) {
+              showToast((err && err.message) || 'Failed to save production batch', 'error');
+              return;
+            }
+          } else {
+            const detailedMats = selectedMaterials.map(sm => {
+              const rm = state.rawMaterials.find(r => Number(r.id) === sm.materialId);
+              return rm ? {
+                materialId: rm.id,
+                code: rm.code,
+                name: rm.name,
+                category: rm.category,
+                supplier: rm.supplier || '',
+                unit: rm.unit || 'kg',
+                lotNumber: sm.lotNumber,
+                ratio: sm.ratio
+              } : null;
+            }).filter(Boolean);
+            if (isActive) {
+              state.batches.forEach(b => { b.isActive = false; });
+              state.activeProductionNumber = pn;
+            } else if (state.activeProductionNumber === pn) {
+              state.activeProductionNumber = '';
+            }
+            const nowIso = new Date().toISOString();
+            const existingIdx = state.batches.findIndex(b => b.productionNumber === pn);
+            const record = {
+              productionNumber: pn,
+              materialCategory,
+              notes,
+              isActive,
+              createdAt: existingIdx >= 0 ? state.batches[existingIdx].createdAt : nowIso,
+              updatedAt: nowIso,
+              materials: detailedMats
+            };
+            if (existingIdx >= 0) state.batches[existingIdx] = record;
+            else state.batches.unshift(record);
+            showToast((origPn ? 'Updated' : 'Created') + ' production batch ' + pn, 'success');
+          }
+
+          saveState();
+          batchModal.classList.add('hidden');
+          renderAll();
+        });
+
         // Control Sheet Filters & Actions
         document.querySelectorAll('[data-cs-mat]').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -1902,6 +2678,12 @@
               if (Array.isArray(parsed.models)) state.models = parsed.models;
               if (Array.isArray(parsed.pieces)) state.pieces = parsed.pieces;
               if (parsed.sequences) state.sequences = parsed.sequences;
+              if (Array.isArray(parsed.rawMaterials)) state.rawMaterials = parsed.rawMaterials;
+              if (Array.isArray(parsed.batches)) {
+                state.batches = parsed.batches;
+                const act = parsed.batches.find(b => b.isActive);
+                state.activeProductionNumber = act ? act.productionNumber : '';
+              }
               if (parsed.inspectorName) state.inspectorName = parsed.inspectorName;
               saveState();
               renderAll();
@@ -1935,8 +2717,192 @@
           closeConfirm();
         });
 
+        // Bulk Selection Checkboxes (Select & Select All)
+        document.addEventListener('change', (e) => {
+          const allChk = e.target.closest('[data-select-all]');
+          if (allChk) {
+            const group = allChk.dataset.selectAll;
+            const set = ui.selections[group];
+            const visible = ui.visibleIds[group] || [];
+            if (!set) return;
+            if (allChk.checked) {
+              visible.forEach(id => set.add(String(id)));
+            } else {
+              visible.forEach(id => set.delete(String(id)));
+            }
+            document.querySelectorAll('[data-select-group="' + group + '"]').forEach(chk => {
+              chk.checked = set.has(chk.dataset.selectId);
+            });
+            syncSelectionUI(group);
+            return;
+          }
+          const rowChk = e.target.closest('[data-select-group][data-select-id]');
+          if (rowChk) {
+            const group = rowChk.dataset.selectGroup;
+            const id = rowChk.dataset.selectId;
+            const set = ui.selections[group];
+            if (!set) return;
+            if (rowChk.checked) set.add(id);
+            else set.delete(id);
+            syncSelectionUI(group);
+          }
+        });
+
+        // Bulk Edit / Print / Scan Actions
+        const btnBulkPrintReg = document.getElementById('btn-bulk-print-registry');
+        if (btnBulkPrintReg) {
+          btnBulkPrintReg.addEventListener('click', () => {
+            const codes = Array.from(ui.selections.registry);
+            if (codes.length === 0) return;
+            printLabels(codes);
+          });
+        }
+        const btnBulkScanReg = document.getElementById('btn-bulk-scan-registry');
+        if (btnBulkScanReg) {
+          btnBulkScanReg.addEventListener('click', () => {
+            const codes = Array.from(ui.selections.registry);
+            let scanned = 0;
+            codes.forEach(bc => {
+              const p = state.pieces.find(x => x.barcode === bc);
+              if (p && p.status !== 'SCANNED') {
+                processScan(bc, 'record');
+                scanned += 1;
+              }
+            });
+            ui.selections.registry.clear();
+            renderAll();
+            showToast(scanned > 0 ? ('Scanned ' + scanned + ' selected piece(s).') : 'All selected pieces were already scanned.', scanned > 0 ? 'success' : 'info');
+          });
+        }
+        const btnBulkEditModels = document.getElementById('btn-bulk-edit-models');
+        if (btnBulkEditModels) {
+          btnBulkEditModels.addEventListener('click', async () => {
+            const codes = Array.from(ui.selections.models);
+            if (codes.length === 0) return;
+            const newMat = document.getElementById('bulk-models-material-select').value;
+            const updates = [];
+            codes.forEach(code => {
+              const m = findModel(code);
+              if (m) {
+                m.material = newMat;
+                if (backendOnline && window.InspectoAPI) {
+                  updates.push(window.InspectoAPI.updateModel(m.code, { material: newMat, nameEn: m.nameEn, nameAr: m.nameAr || '' }).catch(() => {}));
+                }
+              }
+            });
+            if (updates.length) await Promise.all(updates);
+            ui.selections.models.clear();
+            saveState();
+            renderAll();
+            showToast('Updated material to ' + newMat + ' for ' + codes.length + ' model(s).', 'success');
+          });
+        }
+        const btnBulkEditRm = document.getElementById('btn-bulk-edit-rm');
+        if (btnBulkEditRm) {
+          btnBulkEditRm.addEventListener('click', async () => {
+            const ids = Array.from(ui.selections.rawMaterials).map(Number);
+            if (ids.length === 0) return;
+            const newCat = document.getElementById('bulk-rm-cat-select').value;
+            const updates = [];
+            ids.forEach(id => {
+              const rm = state.rawMaterials.find(m => Number(m.id) === id);
+              if (rm) {
+                rm.category = newCat;
+                if (backendOnline && window.InspectoAPI) {
+                  updates.push(window.InspectoAPI.updateMaterial(id, {
+                    code: rm.code,
+                    name: rm.name,
+                    category: newCat,
+                    supplier: rm.supplier || '',
+                    unit: rm.unit || 'kg',
+                    notes: rm.notes || ''
+                  }).catch(() => {}));
+                }
+              }
+            });
+            if (updates.length) await Promise.all(updates);
+            ui.selections.rawMaterials.clear();
+            saveState();
+            renderAll();
+            showToast('Updated category to ' + newCat + ' for ' + ids.length + ' material(s).', 'success');
+          });
+        }
+
         // Delegated Click Handlers for Dynamic Tables & Labels
         document.addEventListener('click', (e) => {
+          const clearSelBtn = e.target.closest('[data-bulk-clear]');
+          if (clearSelBtn) {
+            const group = clearSelBtn.dataset.bulkClear;
+            if (ui.selections[group]) {
+              ui.selections[group].clear();
+              document.querySelectorAll('[data-select-group="' + group + '"]').forEach(chk => { chk.checked = false; });
+              syncSelectionUI(group);
+            }
+            return;
+          }
+          const bulkDelBtn = e.target.closest('[data-bulk-delete]');
+          if (bulkDelBtn) {
+            const group = bulkDelBtn.dataset.bulkDelete;
+            const ids = Array.from(ui.selections[group] || []);
+            if (ids.length === 0) return;
+
+            if (group === 'recentScans' || group === 'registry') {
+              openConfirm('Delete ' + ids.length + ' Selected Piece(s)?', 'Remove ' + ids.length + ' selected barcode record(s) from the QC database?', async () => {
+                const idSet = new Set(ids);
+                state.pieces = state.pieces.filter(p => !idSet.has(p.barcode));
+                ui.currentBatchBarcodes = ui.currentBatchBarcodes.filter(bc => !idSet.has(bc));
+                if (backendOnline && window.InspectoAPI) {
+                  await Promise.all(ids.map(bc => window.InspectoAPI.deletePiece(bc).catch(() => {})));
+                }
+                ui.selections.recentScans.clear();
+                ui.selections.registry.clear();
+                saveState();
+                renderAll();
+                showToast('Deleted ' + ids.length + ' piece record(s).', 'info');
+              });
+            } else if (group === 'models') {
+              openConfirm('Delete ' + ids.length + ' Selected Model(s)?', 'Remove ' + ids.length + ' model(s) from the Models Database? Existing scanned history is kept.', async () => {
+                const idSet = new Set(ids);
+                state.models = state.models.filter(m => !idSet.has(m.code));
+                if (backendOnline && window.InspectoAPI) {
+                  await Promise.all(ids.map(code => window.InspectoAPI.deleteModel(code).catch(() => {})));
+                }
+                ui.selections.models.clear();
+                saveState();
+                renderAll();
+                showToast('Deleted ' + ids.length + ' model(s).', 'info');
+              });
+            } else if (group === 'batches') {
+              openConfirm('Delete ' + ids.length + ' Selected Batch(es)?', 'Remove ' + ids.length + ' production batch configuration(s)? Existing scanned pieces keep their recorded snapshot.', async () => {
+                const idSet = new Set(ids);
+                state.batches = state.batches.filter(b => !idSet.has(b.productionNumber));
+                if (idSet.has(state.activeProductionNumber)) state.activeProductionNumber = '';
+                if (backendOnline && window.InspectoAPI) {
+                  await Promise.all(ids.map(pn => window.InspectoAPI.deleteBatch(pn).catch(() => {})));
+                }
+                ui.selections.batches.clear();
+                saveState();
+                renderAll();
+                showToast('Deleted ' + ids.length + ' production batch(es).', 'info');
+              });
+            } else if (group === 'rawMaterials') {
+              openConfirm('Remove ' + ids.length + ' Selected Material(s)?', 'Remove ' + ids.length + ' raw material(s) from the library? Previously scanned pieces keep their recorded snapshot.', async () => {
+                const numSet = new Set(ids.map(Number));
+                state.rawMaterials = state.rawMaterials.filter(m => !numSet.has(Number(m.id)));
+                state.batches.forEach(b => {
+                  if (Array.isArray(b.materials)) b.materials = b.materials.filter(m => !numSet.has(Number(m.materialId)));
+                });
+                if (backendOnline && window.InspectoAPI) {
+                  await Promise.all(ids.map(id => window.InspectoAPI.deleteMaterial(Number(id)).catch(() => {})));
+                }
+                ui.selections.rawMaterials.clear();
+                saveState();
+                renderAll();
+                showToast('Removed ' + ids.length + ' raw material(s).', 'info');
+              });
+            }
+            return;
+          }
           const simBtn = e.target.closest('[data-sim-scan]');
           if (simBtn) {
             processScan(simBtn.dataset.simScan, 'record');
@@ -2004,6 +2970,56 @@
               saveState();
               renderAll();
               showToast('Deleted model ' + code, 'info');
+            });
+            return;
+          }
+          const editRm = e.target.closest('[data-edit-raw-mat]');
+          if (editRm) {
+            const rm = state.rawMaterials.find(m => Number(m.id) === Number(editRm.dataset.editRawMat));
+            if (rm) openRawMaterialModal(rm);
+            return;
+          }
+          const delRm = e.target.closest('[data-del-raw-mat]');
+          if (delRm) {
+            const id = Number(delRm.dataset.delRawMat);
+            const rm = state.rawMaterials.find(m => Number(m.id) === id);
+            openConfirm('Remove Raw Material?', 'Delete ' + (rm ? rm.code + ' — ' + rm.name : 'this material') + ' from the library? Previously scanned pieces keep their recorded snapshot.', async () => {
+              state.rawMaterials = state.rawMaterials.filter(m => Number(m.id) !== id);
+              state.batches.forEach(b => {
+                if (Array.isArray(b.materials)) b.materials = b.materials.filter(m => Number(m.materialId) !== id);
+              });
+              if (backendOnline && window.InspectoAPI) {
+                try { await window.InspectoAPI.deleteMaterial(id); } catch (_) {}
+              }
+              saveState();
+              renderAll();
+              showToast('Removed raw material.', 'info');
+            });
+            return;
+          }
+          const actBatch = e.target.closest('[data-activate-batch]');
+          if (actBatch) {
+            activateProductionBatch(actBatch.dataset.activateBatch);
+            return;
+          }
+          const editBatch = e.target.closest('[data-edit-batch]');
+          if (editBatch) {
+            const b = state.batches.find(x => x.productionNumber === editBatch.dataset.editBatch);
+            if (b) openBatchModal(b);
+            return;
+          }
+          const delBatch = e.target.closest('[data-del-batch]');
+          if (delBatch) {
+            const pn = delBatch.dataset.delBatch;
+            openConfirm('Delete Production Batch ' + pn + '?', 'Remove batch configuration ' + pn + '? Previously scanned pieces keep their production number and material snapshot.', async () => {
+              state.batches = state.batches.filter(x => x.productionNumber !== pn);
+              if (state.activeProductionNumber === pn) state.activeProductionNumber = '';
+              if (backendOnline && window.InspectoAPI) {
+                try { await window.InspectoAPI.deleteBatch(pn); } catch (_) {}
+              }
+              saveState();
+              renderAll();
+              showToast('Deleted production batch ' + pn, 'info');
             });
           }
         });

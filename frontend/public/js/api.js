@@ -24,13 +24,33 @@
     createModel: (m) => request('/models', { method: 'POST', body: JSON.stringify(m) }),
     updateModel: (code, m) => request('/models/' + encodeURIComponent(code), { method: 'PUT', body: JSON.stringify(m) }),
     deleteModel: (code) => request('/models/' + encodeURIComponent(code), { method: 'DELETE' }),
+
+    // Raw Materials Library
+    listMaterials: () => request('/materials'),
+    createMaterial: (m) => request('/materials', { method: 'POST', body: JSON.stringify(m) }),
+    updateMaterial: (id, m) => request('/materials/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(m) }),
+    deleteMaterial: (id) => request('/materials/' + encodeURIComponent(id), { method: 'DELETE' }),
+
+    // Production Batches & Batch Material Config
+    listBatches: () => request('/batches'),
+    getActiveBatch: () => request('/batches/active'),
+    createBatch: (b) => request('/batches', { method: 'POST', body: JSON.stringify(b) }),
+    updateBatch: (pn, b) => request('/batches/' + encodeURIComponent(pn), { method: 'PUT', body: JSON.stringify(b) }),
+    activateBatch: (pn) => request('/batches/' + encodeURIComponent(pn) + '/activate', { method: 'POST' }),
+    deleteBatch: (pn) => request('/batches/' + encodeURIComponent(pn), { method: 'DELETE' }),
+
+    // Pieces & Scanning
     listPieces: (limit) => request('/pieces?limit=' + (limit || 1000)),
     generateBatch: (payload) => request('/pieces/generate', { method: 'POST', body: JSON.stringify(payload) }),
-    scanPiece: (barcode, inspector) => request('/pieces/scan', { method: 'POST', body: JSON.stringify({ barcode, inspector }) }),
-    commandScan: (command, prodDate, inspector) => request('/pieces/command-scan', { method: 'POST', body: JSON.stringify({ command, prodDate, inspector }) }),
+    scanPiece: (barcode, inspector, productionNumber) =>
+      request('/pieces/scan', { method: 'POST', body: JSON.stringify({ barcode, inspector, productionNumber: productionNumber || null }) }),
+    commandScan: (command, prodDate, inspector, productionNumber) =>
+      request('/pieces/command-scan', { method: 'POST', body: JSON.stringify({ command, prodDate, inspector, productionNumber: productionNumber || null }) }),
     lookupPiece: (barcode) => request('/pieces/lookup/' + encodeURIComponent(barcode)),
     deletePiece: (barcode) => request('/pieces/' + encodeURIComponent(barcode), { method: 'DELETE' }),
     clearPieces: () => request('/pieces/clear', { method: 'POST' }),
+
+    // Reports & Backup
     getDailyReport: (date, dateType, material) =>
       request('/reports/daily?date=' + encodeURIComponent(date) + '&date_type=' + encodeURIComponent(dateType) + '&material=' + encodeURIComponent(material)),
     exportExcelUrl: (date, dateType, material) =>

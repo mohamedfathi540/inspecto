@@ -7,10 +7,26 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import get_settings
+from .services.barcode_service import (
+    BARCODE_RE,
+    CMD_PRINT_RE,
+    build_piece_barcode,
+    iso_to_mmyydd,
+    parse_barcode,
+)
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "seed"
-BARCODE_RE = re.compile(r"^([A-Z0-9]+)-(\d{6})-(G1|G2|SC)-(\d{3,6})$")
-CMD_PRINT_RE = re.compile(r"^CMD-([A-Z0-9]+)-(G1|G2|SC)$")
+
+DEFAULT_RAW_MATERIALS = [
+    ("POLYOL-STD", "Conventional Polyol (3000 MW)", "Foam", "", "kg", "Base polyol for standard polyurethane foam"),
+    ("POLYOL-VE", "Viscoelastic Polyol", "Memory Foam", "", "kg", "Slow-recovery polyol for memory foam"),
+    ("TDI-8020", "TDI 80/20 Isocyanate", "Foam", "", "kg", "Toluene diisocyanate for flexible foam"),
+    ("MDI-MOD", "Modified MDI Isocyanate", "Memory Foam", "", "kg", "Methylene diphenyl diisocyanate for molded memory foam"),
+    ("SIL-SURF", "Silicone Surfactant", "Both", "", "kg", "Cell stabilizer and opener"),
+    ("CAT-AMINE", "Amine Catalyst", "Both", "", "kg", "Blowing & gelling reaction catalyst"),
+    ("CAT-TIN", "Stannous Octoate (Tin Catalyst)", "Foam", "", "kg", "Gelling catalyst"),
+    ("WATER-BLOW", "Deionized Water (Blowing Agent)", "Both", "", "L", "Primary chemical blowing agent"),
+]
 
 
 def _resolve_db_path() -> str:
@@ -25,6 +41,12 @@ def get_conn() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def _ensure_column(cur: sqlite3.Cursor, table: str, col_name: str, col_def: str) -> None:
+    cols = {r["name"] for r in cur.execute(f"PRAGMA table_info({table})").fetchall()}
+    if col_name not in cols:
+        cur.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}")
 
 
 def init_db() -> None:
@@ -44,6 +66,36 @@ def init_db() -> None:
             last_seq INTEGER NOT NULL DEFAULT 0
         );
 
+        CREATE TABLE IF NOT EXISTS raw_materials (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Both',
+            supplier TEXT NOT NULL DEFAULT '',
+            unit TEXT NOT NULL DEFAULT 'kg',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS production_batches (
+            production_number TEXT PRIMARY KEY,
+            material_category TEXT NOT NULL DEFAULT 'All',
+            notes TEXT NOT NULL DEFAULT '',
+            is_active INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS batch_materials (
+            production_number TEXT NOT NULL,
+            material_id INTEGER NOT NULL,
+            lot_number TEXT NOT NULL DEFAULT '',
+            ratio TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (production_number, material_id),
+            FOREIGN KEY (production_number) REFERENCES production_batches(production_number) ON DELETE CASCADE,
+            FOREIGN KEY (material_id) REFERENCES raw_materials(id) ON DELETE CASCADE
+        );
+
         CREATE TABLE IF NOT EXISTS piece_barcodes (
             barcode TEXT PRIMARY KEY,
             model_code TEXT NOT NULL,
@@ -59,6 +111,8 @@ def init_db() -> None:
             defect_reason TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
             inspector TEXT NOT NULL DEFAULT '',
+            production_number TEXT NOT NULL DEFAULT '',
+            raw_materials_json TEXT NOT NULL DEFAULT '[]',
             created_at TEXT NOT NULL
         );
 
@@ -68,8 +122,14 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS ix_pieces_status ON piece_barcodes(status);
         """
     )
+
+    # Safe migrations for pre-existing databases
+    _ensure_column(cur, "piece_barcodes", "production_number", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "piece_barcodes", "raw_materials_json", "TEXT NOT NULL DEFAULT '[]'")
+    cur.execute("CREATE INDEX IF NOT EXISTS ix_pieces_prod_num ON piece_barcodes(production_number)")
     conn.commit()
 
+    # Seed product models if empty
     count = cur.execute("SELECT COUNT(*) FROM product_models").fetchone()[0]
     seed_file = SEED_DIR / "models.json"
     if count == 0 and seed_file.exists():
@@ -83,6 +143,21 @@ def init_db() -> None:
                 (m["code"].upper(), m["material"], m["nameEn"], m.get("nameAr", "")),
             )
         conn.commit()
+
+    # Seed default raw materials if empty
+    mat_count = cur.execute("SELECT COUNT(*) FROM raw_materials").fetchone()[0]
+    if mat_count == 0:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for code, name, cat, supplier, unit, notes in DEFAULT_RAW_MATERIALS:
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO raw_materials (code, name, category, supplier, unit, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (code, name, cat, supplier, unit, notes, now_iso),
+            )
+        conn.commit()
+
     conn.close()
 
 
@@ -95,7 +170,33 @@ def _row_to_model(r: sqlite3.Row) -> Dict[str, Any]:
     }
 
 
+def _row_to_raw_material(r: sqlite3.Row) -> Dict[str, Any]:
+    return {
+        "id": int(r["id"]),
+        "code": r["code"],
+        "name": r["name"],
+        "category": r["category"],
+        "supplier": r["supplier"],
+        "unit": r["unit"],
+        "notes": r["notes"],
+        "createdAt": r["created_at"],
+    }
+
+
+def _parse_raw_materials_json(raw_json: Optional[str]) -> List[Dict[str, Any]]:
+    if not raw_json:
+        return []
+    try:
+        parsed = json.loads(raw_json)
+        return parsed if isinstance(parsed, list) else []
+    except Exception:
+        return []
+
+
 def _row_to_piece(r: sqlite3.Row) -> Dict[str, Any]:
+    keys = r.keys()
+    prod_num = r["production_number"] if "production_number" in keys else ""
+    raw_mats = _parse_raw_materials_json(r["raw_materials_json"]) if "raw_materials_json" in keys else []
     return {
         "barcode": r["barcode"],
         "modelCode": r["model_code"],
@@ -111,27 +212,19 @@ def _row_to_piece(r: sqlite3.Row) -> Dict[str, Any]:
         "defectReason": r["defect_reason"],
         "notes": r["notes"],
         "inspector": r["inspector"],
+        "productionNumber": prod_num or "",
+        "rawMaterials": raw_mats,
         "createdAt": r["created_at"],
     }
 
 
-def parse_barcode(raw: str) -> Optional[Dict[str, Any]]:
-    code = (raw or "").strip().upper()
-    m = BARCODE_RE.match(code)
-    if not m:
-        return None
-    yymmdd = m.group(2)
-    prod_date = f"20{yymmdd[0:2]}-{yymmdd[2:4]}-{yymmdd[4:6]}"
-    return {
-        "barcode": code,
-        "modelCode": m.group(1),
-        "yymmdd": yymmdd,
-        "prodDate": prod_date,
-        "grade": m.group(3),
-        "seq": int(m.group(4)),
-    }
+def _clean_code(raw: str) -> str:
+    return re.sub(r"[^A-Z0-9_-]", "", (raw or "").strip().upper())
 
 
+# =====================================================================
+# PRODUCT MODELS
+# =====================================================================
 def list_models() -> List[Dict[str, Any]]:
     conn = get_conn()
     rows = conn.execute("SELECT * FROM product_models ORDER BY code").fetchall()
@@ -177,6 +270,318 @@ def delete_model(code: str) -> bool:
     return deleted
 
 
+# =====================================================================
+# RAW MATERIALS (FOAM / MEMORY FOAM / ETC.)
+# =====================================================================
+def list_raw_materials() -> List[Dict[str, Any]]:
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM raw_materials ORDER BY category, name, code").fetchall()
+    conn.close()
+    return [_row_to_raw_material(r) for r in rows]
+
+
+def get_raw_material(material_id: int) -> Optional[Dict[str, Any]]:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM raw_materials WHERE id = ?", (material_id,)).fetchone()
+    conn.close()
+    return _row_to_raw_material(row) if row else None
+
+
+def create_raw_material(
+    code: str,
+    name: str,
+    category: str = "Both",
+    supplier: str = "",
+    unit: str = "kg",
+    notes: str = "",
+) -> Dict[str, Any]:
+    clean_code = _clean_code(code)
+    if not clean_code:
+        raise ValueError("Material code must contain alphanumeric characters")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO raw_materials (code, name, category, supplier, unit, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (clean_code, name.strip(), category, supplier.strip(), unit.strip() or "kg", notes.strip(), now_iso),
+        )
+        new_id = cur.lastrowid
+        conn.commit()
+        row = cur.execute("SELECT * FROM raw_materials WHERE id = ?", (new_id,)).fetchone()
+        return _row_to_raw_material(row)
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise ValueError(f"Raw material code '{clean_code}' already exists")
+    finally:
+        conn.close()
+
+
+def update_raw_material(
+    material_id: int,
+    code: str,
+    name: str,
+    category: str = "Both",
+    supplier: str = "",
+    unit: str = "kg",
+    notes: str = "",
+) -> Optional[Dict[str, Any]]:
+    clean_code = _clean_code(code)
+    if not clean_code:
+        raise ValueError("Material code must contain alphanumeric characters")
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            UPDATE raw_materials
+            SET code = ?, name = ?, category = ?, supplier = ?, unit = ?, notes = ?
+            WHERE id = ?
+            """,
+            (clean_code, name.strip(), category, supplier.strip(), unit.strip() or "kg", notes.strip(), material_id),
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            return None
+        conn.commit()
+        row = cur.execute("SELECT * FROM raw_materials WHERE id = ?", (material_id,)).fetchone()
+        return _row_to_raw_material(row)
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise ValueError(f"Raw material code '{clean_code}' already exists")
+    finally:
+        conn.close()
+
+
+def delete_raw_material(material_id: int) -> bool:
+    conn = get_conn()
+    cur = conn.execute("DELETE FROM raw_materials WHERE id = ?", (material_id,))
+    conn.commit()
+    deleted = cur.rowcount > 0
+    conn.close()
+    return deleted
+
+
+# =====================================================================
+# PRODUCTION BATCHES & BATCH MATERIAL CONFIGURATION
+# =====================================================================
+def _fetch_batch_materials(conn: sqlite3.Connection, production_number: str) -> List[Dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT rm.id AS material_id, rm.code, rm.name, rm.category, rm.supplier, rm.unit,
+               bm.lot_number, bm.ratio
+        FROM batch_materials bm
+        JOIN raw_materials rm ON rm.id = bm.material_id
+        WHERE bm.production_number = ?
+        ORDER BY rm.category, rm.name
+        """,
+        (production_number,),
+    ).fetchall()
+    return [
+        {
+            "materialId": int(r["material_id"]),
+            "code": r["code"],
+            "name": r["name"],
+            "category": r["category"],
+            "supplier": r["supplier"],
+            "unit": r["unit"],
+            "lotNumber": r["lot_number"],
+            "ratio": r["ratio"],
+        }
+        for r in rows
+    ]
+
+
+def _row_to_batch(conn: sqlite3.Connection, r: sqlite3.Row) -> Dict[str, Any]:
+    pn = r["production_number"]
+    return {
+        "productionNumber": pn,
+        "materialCategory": r["material_category"],
+        "notes": r["notes"],
+        "isActive": bool(r["is_active"]),
+        "createdAt": r["created_at"],
+        "updatedAt": r["updated_at"],
+        "materials": _fetch_batch_materials(conn, pn),
+    }
+
+
+def list_production_batches() -> List[Dict[str, Any]]:
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT * FROM production_batches ORDER BY is_active DESC, updated_at DESC, production_number ASC"
+    ).fetchall()
+    result = [_row_to_batch(conn, r) for r in rows]
+    conn.close()
+    return result
+
+
+def get_production_batch(production_number: str) -> Optional[Dict[str, Any]]:
+    pn = _clean_code(production_number)
+    if not pn:
+        return None
+    conn = get_conn()
+    row = conn.execute(
+        "SELECT * FROM production_batches WHERE production_number = ?", (pn,)
+    ).fetchone()
+    result = _row_to_batch(conn, row) if row else None
+    conn.close()
+    return result
+
+
+def get_active_production_batch() -> Optional[Dict[str, Any]]:
+    conn = get_conn()
+    row = conn.execute(
+        "SELECT * FROM production_batches WHERE is_active = 1 ORDER BY updated_at DESC LIMIT 1"
+    ).fetchone()
+    result = _row_to_batch(conn, row) if row else None
+    conn.close()
+    return result
+
+
+def upsert_production_batch(
+    production_number: str,
+    material_category: str = "All",
+    notes: str = "",
+    materials: Optional[List[Dict[str, Any]]] = None,
+    is_active: Optional[bool] = None,
+) -> Dict[str, Any]:
+    pn = _clean_code(production_number)
+    if not pn:
+        raise ValueError("Production number must contain alphanumeric characters")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        existing = cur.execute(
+            "SELECT is_active FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+
+        active_flag = (
+            1 if is_active is True else (0 if is_active is False else (int(existing["is_active"]) if existing else 0))
+        )
+        if active_flag == 1:
+            cur.execute("UPDATE production_batches SET is_active = 0")
+
+        if existing:
+            cur.execute(
+                """
+                UPDATE production_batches
+                SET material_category = ?, notes = ?, is_active = ?, updated_at = ?
+                WHERE production_number = ?
+                """,
+                (material_category, notes.strip(), active_flag, now_iso, pn),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO production_batches (
+                    production_number, material_category, notes, is_active, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (pn, material_category, notes.strip(), active_flag, now_iso, now_iso),
+            )
+
+        if materials is not None:
+            cur.execute("DELETE FROM batch_materials WHERE production_number = ?", (pn,))
+            for item in materials:
+                mat_id = int(item["materialId"])
+                lot = str(item.get("lotNumber") or "").strip()
+                ratio = str(item.get("ratio") or "").strip()
+                # Verify material exists
+                exists_mat = cur.execute("SELECT 1 FROM raw_materials WHERE id = ?", (mat_id,)).fetchone()
+                if exists_mat:
+                    cur.execute(
+                        """
+                        INSERT OR REPLACE INTO batch_materials (production_number, material_id, lot_number, ratio)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (pn, mat_id, lot, ratio),
+                    )
+
+        conn.commit()
+        row = cur.execute(
+            "SELECT * FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+        return _row_to_batch(conn, row)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def set_active_production_batch(production_number: str) -> Optional[Dict[str, Any]]:
+    pn = _clean_code(production_number)
+    if not pn:
+        return None
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        exists = cur.execute(
+            "SELECT 1 FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+        if not exists:
+            return None
+        cur.execute("UPDATE production_batches SET is_active = 0")
+        cur.execute(
+            "UPDATE production_batches SET is_active = 1, updated_at = ? WHERE production_number = ?",
+            (now_iso, pn),
+        )
+        conn.commit()
+        row = cur.execute(
+            "SELECT * FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+        return _row_to_batch(conn, row)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def delete_production_batch(production_number: str) -> bool:
+    pn = _clean_code(production_number)
+    if not pn:
+        return False
+    conn = get_conn()
+    cur = conn.execute("DELETE FROM production_batches WHERE production_number = ?", (pn,))
+    conn.commit()
+    deleted = cur.rowcount > 0
+    conn.close()
+    return deleted
+
+
+def _resolve_batch_context(
+    conn: sqlite3.Connection, requested_pn: Optional[str]
+) -> Tuple[str, List[Dict[str, Any]]]:
+    """Resolve production number and its configured raw materials snapshot."""
+    pn = _clean_code(requested_pn or "")
+    if pn:
+        row = conn.execute(
+            "SELECT production_number FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+        if row:
+            return (pn, _fetch_batch_materials(conn, pn))
+        # Custom ad-hoc production number not yet in batches table
+        return (pn, [])
+
+    active = conn.execute(
+        "SELECT production_number FROM production_batches WHERE is_active = 1 ORDER BY updated_at DESC LIMIT 1"
+    ).fetchone()
+    if active:
+        active_pn = active["production_number"]
+        return (active_pn, _fetch_batch_materials(conn, active_pn))
+    return ("", [])
+
+
+# =====================================================================
+# PIECE BARCODES & SCANNING
+# =====================================================================
 def generate_batch(
     model_code: str,
     prod_date: str,
@@ -185,32 +590,37 @@ def generate_batch(
     defect_reason: str = "",
     notes: str = "",
     inspector: str = "QC Inspector 1",
+    production_number: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     model = get_model(model_code)
     if not model:
         raise ValueError(f"Model {model_code} not found")
 
-    yymmdd = prod_date[2:4] + prod_date[5:7] + prod_date[8:10]
-    seq_key = f"{model['code']}_{yymmdd}"
+    mmyydd = iso_to_mmyydd(prod_date)
+    seq_key = f"{model['code']}_{mmyydd}"
     now_iso = datetime.now(timezone.utc).isoformat()
 
     conn = get_conn()
     cur = conn.cursor()
+    resolved_pn, batch_mats = _resolve_batch_context(conn, production_number)
+    raw_mats_json = json.dumps(batch_mats)
+
     row = cur.execute("SELECT last_seq FROM barcode_sequences WHERE seq_key = ?", (seq_key,)).fetchone()
     last_seq = int(row["last_seq"]) if row else 0
 
     created: List[Dict[str, Any]] = []
     for _ in range(quantity):
         last_seq += 1
-        barcode = f"{model['code']}-{yymmdd}-{grade}-{last_seq:04d}"
+        barcode = build_piece_barcode(model["code"], prod_date, grade, last_seq)
         cur.execute(
             """
             INSERT INTO piece_barcodes (
                 barcode, model_code, material, name_en, name_ar,
                 grade, prod_date, qc_date, qc_time, status,
-                seq, defect_reason, notes, inspector, created_at
+                seq, defect_reason, notes, inspector,
+                production_number, raw_materials_json, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'PRINTED', ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'PRINTED', ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 barcode,
@@ -224,6 +634,8 @@ def generate_batch(
                 "" if grade == "G1" else defect_reason,
                 "" if grade == "G1" else notes,
                 inspector,
+                resolved_pn,
+                raw_mats_json,
                 now_iso,
             ),
         )
@@ -243,6 +655,8 @@ def generate_batch(
                 "defectReason": "" if grade == "G1" else defect_reason,
                 "notes": "" if grade == "G1" else notes,
                 "inspector": inspector,
+                "productionNumber": resolved_pn,
+                "rawMaterials": batch_mats,
                 "createdAt": now_iso,
             }
         )
@@ -260,7 +674,11 @@ def generate_batch(
     return created
 
 
-def scan_piece(raw_barcode: str, inspector: str = "QC Inspector 1") -> Tuple[str, Dict[str, Any]]:
+def scan_piece(
+    raw_barcode: str,
+    inspector: str = "QC Inspector 1",
+    production_number: Optional[str] = None,
+) -> Tuple[str, Dict[str, Any]]:
     code = raw_barcode.strip().upper()
     now_local = datetime.now()
     today_iso = now_local.strftime("%Y-%m-%d")
@@ -291,13 +709,15 @@ def scan_piece(raw_barcode: str, inspector: str = "QC Inspector 1") -> Tuple[str
     parsed = parse_barcode(code)
     if not parsed:
         conn.close()
-        raise ValueError("Invalid barcode format. Expected MODEL-YYMMDD-G1|G2|SC-SEQ")
+        raise ValueError("Invalid barcode format. Expected MODEL-MMYYDD-G1|G2|SC-SEQ")
 
     model = get_model(parsed["modelCode"])
     material = model["material"] if model else "Foam"
     name_en = model["nameEn"] if model else parsed["modelCode"]
     name_ar = model["nameAr"] if model else ""
-    seq_key = f"{parsed['modelCode']}_{parsed['yymmdd']}"
+    seq_key = f"{parsed['modelCode']}_{parsed['dateToken']}"
+    resolved_pn, batch_mats = _resolve_batch_context(conn, production_number)
+    raw_mats_json = json.dumps(batch_mats)
 
     cur.execute(
         """
@@ -312,9 +732,10 @@ def scan_piece(raw_barcode: str, inspector: str = "QC Inspector 1") -> Tuple[str
         INSERT INTO piece_barcodes (
             barcode, model_code, material, name_en, name_ar,
             grade, prod_date, qc_date, qc_time, status,
-            seq, defect_reason, notes, inspector, created_at
+            seq, defect_reason, notes, inspector,
+            production_number, raw_materials_json, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCANNED', ?, '', 'Scanned directly via barcode', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCANNED', ?, '', 'Scanned directly via barcode', ?, ?, ?, ?)
         """,
         (
             parsed["barcode"],
@@ -328,6 +749,8 @@ def scan_piece(raw_barcode: str, inspector: str = "QC Inspector 1") -> Tuple[str
             time_str,
             parsed["seq"],
             inspector,
+            resolved_pn,
+            raw_mats_json,
             now_utc,
         ),
     )
@@ -350,13 +773,14 @@ def execute_command_print(
     grade: str,
     prod_date: str,
     inspector: str = "QC Inspector 1",
+    production_number: Optional[str] = None,
 ) -> Dict[str, Any]:
     clean_code = model_code.strip().upper()
     clean_grade = grade.strip().upper()
     if clean_grade not in ("G1", "G2", "SC"):
         raise ValueError(f"Invalid grade {grade}")
 
-    yymmdd = prod_date[2:4] + prod_date[5:7] + prod_date[8:10]
+    mmyydd = iso_to_mmyydd(prod_date)
     now_local = datetime.now()
     today_iso = now_local.strftime("%Y-%m-%d")
     time_str = now_local.strftime("%H:%M:%S")
@@ -373,13 +797,16 @@ def execute_command_print(
             raise ValueError(f"Model {clean_code} not found")
         model = _row_to_model(model_row)
 
-        seq_key = f"{model['code']}_{yymmdd}"
+        resolved_pn, batch_mats = _resolve_batch_context(conn, production_number)
+        raw_mats_json = json.dumps(batch_mats)
+
+        seq_key = f"{model['code']}_{mmyydd}"
         seq_row = cur.execute(
             "SELECT last_seq FROM barcode_sequences WHERE seq_key = ?",
             (seq_key,),
         ).fetchone()
         next_seq = (int(seq_row["last_seq"]) if seq_row else 0) + 1
-        barcode = f"{model['code']}-{yymmdd}-{clean_grade}-{next_seq:04d}"
+        barcode = build_piece_barcode(model["code"], prod_date, clean_grade, next_seq)
 
         cur.execute(
             """
@@ -394,9 +821,10 @@ def execute_command_print(
             INSERT INTO piece_barcodes (
                 barcode, model_code, material, name_en, name_ar,
                 grade, prod_date, qc_date, qc_time, status,
-                seq, defect_reason, notes, inspector, created_at
+                seq, defect_reason, notes, inspector,
+                production_number, raw_materials_json, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCANNED', ?, '', '1-Scan Command Mode', ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCANNED', ?, '', '1-Scan Command Mode', ?, ?, ?, ?)
             """,
             (
                 barcode,
@@ -410,6 +838,8 @@ def execute_command_print(
                 time_str,
                 next_seq,
                 inspector,
+                resolved_pn,
+                raw_mats_json,
                 now_utc,
             ),
         )
@@ -555,10 +985,18 @@ def export_backup() -> Dict[str, Any]:
         "models": list_models(),
         "pieces": list_pieces(limit=50000),
         "sequences": seqs,
+        "rawMaterials": list_raw_materials(),
+        "batches": list_production_batches(),
     }
 
 
-def import_backup(models: List[Dict[str, Any]], pieces: List[Dict[str, Any]], sequences: Dict[str, int]) -> None:
+def import_backup(
+    models: List[Dict[str, Any]],
+    pieces: List[Dict[str, Any]],
+    sequences: Dict[str, int],
+    raw_materials: Optional[List[Dict[str, Any]]] = None,
+    batches: Optional[List[Dict[str, Any]]] = None,
+) -> None:
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("DELETE FROM piece_barcodes")
@@ -571,20 +1009,86 @@ def import_backup(models: List[Dict[str, Any]], pieces: List[Dict[str, Any]], se
         )
     for k, v in sequences.items():
         cur.execute("INSERT OR REPLACE INTO barcode_sequences (seq_key, last_seq) VALUES (?, ?)", (k, int(v)))
+
+    if raw_materials:
+        cur.execute("DELETE FROM batch_materials")
+        cur.execute("DELETE FROM production_batches")
+        cur.execute("DELETE FROM raw_materials")
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for rm in raw_materials:
+            cur.execute(
+                """
+                INSERT OR REPLACE INTO raw_materials (id, code, name, category, supplier, unit, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(rm["id"]),
+                    rm["code"].upper(),
+                    rm["name"],
+                    rm.get("category", "Both"),
+                    rm.get("supplier", ""),
+                    rm.get("unit", "kg"),
+                    rm.get("notes", ""),
+                    rm.get("createdAt") or now_iso,
+                ),
+            )
+    if batches:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for b in batches:
+            pn = b["productionNumber"].upper()
+            cur.execute(
+                """
+                INSERT OR REPLACE INTO production_batches (
+                    production_number, material_category, notes, is_active, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    pn,
+                    b.get("materialCategory", "All"),
+                    b.get("notes", ""),
+                    1 if b.get("isActive") else 0,
+                    b.get("createdAt") or now_iso,
+                    b.get("updatedAt") or now_iso,
+                ),
+            )
+            for bm in b.get("materials", []):
+                cur.execute(
+                    """
+                    INSERT OR REPLACE INTO batch_materials (production_number, material_id, lot_number, ratio)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (pn, int(bm["materialId"]), bm.get("lotNumber", ""), bm.get("ratio", "")),
+                )
+
     for p in pieces:
         cur.execute(
             """
             INSERT OR REPLACE INTO piece_barcodes (
                 barcode, model_code, material, name_en, name_ar,
                 grade, prod_date, qc_date, qc_time, status,
-                seq, defect_reason, notes, inspector, created_at
+                seq, defect_reason, notes, inspector,
+                production_number, raw_materials_json, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                p["barcode"], p["modelCode"], p["material"], p["nameEn"], p.get("nameAr", ""),
-                p["grade"], p["prodDate"], p.get("qcDate"), p.get("qcTime"), p["status"],
-                int(p["seq"]), p.get("defectReason", ""), p.get("notes", ""), p.get("inspector", ""),
+                p["barcode"],
+                p["modelCode"],
+                p["material"],
+                p["nameEn"],
+                p.get("nameAr", ""),
+                p["grade"],
+                p["prodDate"],
+                p.get("qcDate"),
+                p.get("qcTime"),
+                p["status"],
+                int(p["seq"]),
+                p.get("defectReason", ""),
+                p.get("notes", ""),
+                p.get("inspector", ""),
+                p.get("productionNumber", ""),
+                json.dumps(p.get("rawMaterials") or []),
                 p.get("createdAt") or datetime.now(timezone.utc).isoformat(),
             ),
         )

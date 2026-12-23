@@ -2,6 +2,8 @@ from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 MaterialType = Literal["Foam", "Memory Foam", "Micro Fiber"]
+RawMaterialCategory = Literal["Foam", "Memory Foam", "Both", "Micro Fiber"]
+BatchCategory = Literal["All", "Foam", "Memory Foam", "Micro Fiber"]
 GradeType = Literal["G1", "G2", "SC"]
 PieceStatus = Literal["PRINTED", "SCANNED"]
 
@@ -23,6 +25,70 @@ class ProductModelUpdate(BaseModel):
     nameAr: str = Field("", max_length=160)
 
 
+class RawMaterialBase(BaseModel):
+    code: str = Field(..., min_length=1, max_length=32)
+    name: str = Field(..., min_length=1, max_length=120)
+    category: RawMaterialCategory = "Both"
+    supplier: str = Field("", max_length=120)
+    unit: str = Field("kg", max_length=24)
+    notes: str = Field("", max_length=400)
+
+
+class RawMaterialCreate(RawMaterialBase):
+    pass
+
+
+class RawMaterialUpdate(RawMaterialBase):
+    pass
+
+
+class RawMaterialRecord(RawMaterialBase):
+    id: int
+    createdAt: str
+
+
+class BatchMaterialAssignment(BaseModel):
+    materialId: int
+    lotNumber: str = Field("", max_length=80)
+    ratio: str = Field("", max_length=60)
+
+
+class BatchMaterialDetail(BaseModel):
+    materialId: int
+    code: str
+    name: str
+    category: str
+    supplier: str = ""
+    unit: str = "kg"
+    lotNumber: str = ""
+    ratio: str = ""
+
+
+class ProductionBatchCreate(BaseModel):
+    productionNumber: str = Field(..., min_length=1, max_length=64)
+    materialCategory: BatchCategory = "All"
+    notes: str = Field("", max_length=400)
+    isActive: bool = False
+    materials: List[BatchMaterialAssignment] = Field(default_factory=list)
+
+
+class ProductionBatchUpdate(BaseModel):
+    materialCategory: BatchCategory = "All"
+    notes: str = Field("", max_length=400)
+    isActive: Optional[bool] = None
+    materials: List[BatchMaterialAssignment] = Field(default_factory=list)
+
+
+class ProductionBatchRecord(BaseModel):
+    productionNumber: str
+    materialCategory: str
+    notes: str = ""
+    isActive: bool = False
+    createdAt: str
+    updatedAt: str
+    materials: List[BatchMaterialDetail] = Field(default_factory=list)
+
+
 class GenerateBatchRequest(BaseModel):
     modelCode: str = Field(..., min_length=2, max_length=32)
     prodDate: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -31,11 +97,13 @@ class GenerateBatchRequest(BaseModel):
     defectReason: str = Field("", max_length=160)
     notes: str = Field("", max_length=400)
     inspector: str = Field("QC Inspector 1", max_length=80)
+    productionNumber: Optional[str] = Field(None, max_length=64)
 
 
 class ScanPieceRequest(BaseModel):
     barcode: str = Field(..., min_length=6, max_length=64)
     inspector: str = Field("QC Inspector 1", max_length=80)
+    productionNumber: Optional[str] = Field(None, max_length=64)
 
 
 class PieceRecord(BaseModel):
@@ -53,6 +121,8 @@ class PieceRecord(BaseModel):
     defectReason: str = ""
     notes: str = ""
     inspector: str = ""
+    productionNumber: str = ""
+    rawMaterials: List[BatchMaterialDetail] = Field(default_factory=list)
     createdAt: str
 
 
@@ -65,6 +135,7 @@ class CommandScanRequest(BaseModel):
     command: str = Field(..., min_length=4, max_length=64)
     prodDate: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     inspector: str = Field("QC Inspector 1", max_length=80)
+    productionNumber: Optional[str] = Field(None, max_length=64)
 
 
 class CommandScanResponse(BaseModel):
@@ -102,4 +173,6 @@ class BackupPayload(BaseModel):
     models: List[ProductModelBase]
     pieces: List[PieceRecord]
     sequences: Dict[str, int] = Field(default_factory=dict)
+    rawMaterials: List[RawMaterialRecord] = Field(default_factory=list)
+    batches: List[ProductionBatchRecord] = Field(default_factory=list)
     inspectorName: Optional[str] = "QC Inspector 1"

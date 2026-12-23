@@ -17,7 +17,7 @@ def test_full_qc_workflow():
         assert r.status_code == 200
         assert r.json()["modelsCount"] == 56
 
-        # 2. Generate 2 First Grade & 1 Scrap barcodes for HT101L
+        # 2. Generate 2 First Grade & 1 Scrap barcodes for HT101L (MMYYDD date order: 2026-12-22 -> 122622)
         g1 = client.post("/api/pieces/generate", json={
             "modelCode": "HT101L",
             "prodDate": "2026-12-22",
@@ -27,7 +27,7 @@ def test_full_qc_workflow():
         })
         assert g1.status_code == 201
         barcodes = [p["barcode"] for p in g1.json()]
-        assert barcodes == ["HT101L-261222-G1-0001", "HT101L-261222-G1-0002"]
+        assert barcodes == ["HT101L-122622-G1-0001", "HT101L-122622-G1-0002"]
 
         sc = client.post("/api/pieces/generate", json={
             "modelCode": "HT101L",
@@ -38,7 +38,7 @@ def test_full_qc_workflow():
             "inspector": "Inspector A",
         })
         assert sc.status_code == 201
-        assert sc.json()[0]["barcode"] == "HT101L-261222-SC-0003"
+        assert sc.json()[0]["barcode"] == "HT101L-122622-SC-0003"
 
         # 3. Scan first piece -> recorded; re-scan -> duplicate blocked
         s1 = client.post("/api/pieces/scan", json={"barcode": barcodes[0], "inspector": "Inspector A"})
@@ -51,18 +51,26 @@ def test_full_qc_workflow():
         assert dup.json()["outcome"] == "duplicate"
 
         # 4. Scan scrap piece & lookup traceability
-        client.post("/api/pieces/scan", json={"barcode": "HT101L-261222-SC-0003"})
-        lk = client.get("/api/pieces/lookup/HT101L-261222-SC-0003")
+        client.post("/api/pieces/scan", json={"barcode": "HT101L-122622-SC-0003"})
+        lk = client.get("/api/pieces/lookup/HT101L-122622-SC-0003")
         assert lk.status_code == 200
         assert lk.json()["prodDate"] == "2026-12-22"
         assert lk.json()["grade"] == "SC"
 
-        # 5. Daily report & native .xlsx export
+        # 5. Direct scan of unseen MMYYDD barcode auto-registers with decoded prodDate
+        auto = client.post("/api/pieces/scan", json={"barcode": "HT207-032615-G2-0009"})
+        assert auto.status_code == 200
+        assert auto.json()["outcome"] == "auto_registered"
+        assert auto.json()["piece"]["prodDate"] == "2026-03-15"
+        assert auto.json()["piece"]["grade"] == "G2"
+
+        # 6. Daily report & native .xlsx export
         rep = client.get("/api/reports/daily?date=ALL")
         assert rep.status_code == 200
         data = rep.json()
-        assert data["totalScanned"] == 2
+        assert data["totalScanned"] == 3
         assert data["totalG1"] == 1
+        assert data["totalG2"] == 1
         assert data["totalSC"] == 1
 
         xlsx = client.get("/api/reports/export.xlsx?date=ALL")
@@ -79,7 +87,7 @@ def test_command_scan_and_undo():
         init_db()
         client = TestClient(app)
 
-        # 1. 1-Scan command records immediately with status=SCANNED
+        # 1. 1-Scan command records immediately with status=SCANNED and MMYYDD date (2026-12-23 -> 122623)
         r1 = client.post("/api/pieces/command-scan", json={
             "command": "  cmd-ht101l-g1  ",
             "prodDate": "2026-12-23",
@@ -88,7 +96,7 @@ def test_command_scan_and_undo():
         assert r1.status_code == 200
         d1 = r1.json()
         assert d1["action"] == "recorded_and_print"
-        assert d1["piece"]["barcode"] == "HT101L-261223-G1-0001"
+        assert d1["piece"]["barcode"] == "HT101L-122623-G1-0001"
         assert d1["piece"]["status"] == "SCANNED"
         assert d1["piece"]["qcDate"] is not None
         assert d1["piece"]["qcTime"] is not None
@@ -102,7 +110,7 @@ def test_command_scan_and_undo():
         })
         assert r2.status_code == 200
         d2 = r2.json()
-        assert d2["piece"]["barcode"] == "HT101L-261223-G2-0002"
+        assert d2["piece"]["barcode"] == "HT101L-122623-G2-0002"
         assert d2["piece"]["grade"] == "G2"
 
         # 3. Omitting prodDate defaults to today's local date
@@ -128,11 +136,11 @@ def test_command_scan_and_undo():
         # 5. Undo remaining two pieces, then verify 404 when none left
         u2 = client.post("/api/pieces/command-scan", json={"command": "CMD-UNDO"})
         assert u2.status_code == 200
-        assert u2.json()["piece"]["barcode"] == "HT101L-261223-G2-0002"
+        assert u2.json()["piece"]["barcode"] == "HT101L-122623-G2-0002"
 
         u3 = client.post("/api/pieces/command-scan", json={"command": "CMD-UNDO"})
         assert u3.status_code == 200
-        assert u3.json()["piece"]["barcode"] == "HT101L-261223-G1-0001"
+        assert u3.json()["piece"]["barcode"] == "HT101L-122623-G1-0001"
 
         u4 = client.post("/api/pieces/command-scan", json={"command": "CMD-UNDO"})
         assert u4.status_code == 404
@@ -145,3 +153,110 @@ def test_command_scan_and_undo():
 
         bad_model = client.post("/api/pieces/command-scan", json={"command": "CMD-NOPE999-G1"})
         assert bad_model.status_code == 404
+
+
+def test_raw_materials_and_production_batches():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        os.environ["DB_PATH"] = os.path.join(tmpdir, "test_inspecto_mats.db")
+        from app.database import init_db
+        from app.main import app
+
+        init_db()
+        client = TestClient(app)
+
+        # 1. Seeded raw materials exist
+        mats_res = client.get("/api/materials")
+        assert mats_res.status_code == 200
+        mats = mats_res.json()
+        assert len(mats) >= 6
+
+        # 2. Create, update, and delete a custom raw material
+        created = client.post("/api/materials", json={
+            "code": "GEL-INFUSE",
+            "name": "Cooling Gel Additive",
+            "category": "Memory Foam",
+            "supplier": "ChemCorp",
+            "unit": "kg",
+            "notes": "2% cooling gel mix",
+        })
+        assert created.status_code == 201
+        mat_id = created.json()["id"]
+        assert created.json()["code"] == "GEL-INFUSE"
+
+        updated = client.put(f"/api/materials/{mat_id}", json={
+            "code": "GEL-INFUSE",
+            "name": "Cooling Gel Additive v2",
+            "category": "Memory Foam",
+            "supplier": "ChemCorp EU",
+            "unit": "kg",
+            "notes": "Updated spec",
+        })
+        assert updated.status_code == 200
+        assert updated.json()["name"] == "Cooling Gel Additive v2"
+
+        # 3. Create two production batches with configured materials & switch active batch
+        polyol_id = mats[0]["id"]
+        b1 = client.post("/api/batches", json={
+            "productionNumber": "PN-2026-001",
+            "materialCategory": "Memory Foam",
+            "notes": "Morning shift memory foam",
+            "isActive": True,
+            "materials": [
+                {"materialId": polyol_id, "lotNumber": "LOT-A1", "ratio": "70%"},
+                {"materialId": mat_id, "lotNumber": "LOT-G9", "ratio": "2%"},
+            ],
+        })
+        assert b1.status_code == 201
+        assert b1.json()["isActive"] is True
+        assert len(b1.json()["materials"]) == 2
+
+        b2 = client.post("/api/batches", json={
+            "productionNumber": "PN-2026-002",
+            "materialCategory": "Foam",
+            "notes": "Afternoon standard foam",
+            "isActive": False,
+            "materials": [
+                {"materialId": polyol_id, "lotNumber": "LOT-B2", "ratio": "100 phr"},
+            ],
+        })
+        assert b2.status_code == 201
+        assert b2.json()["isActive"] is False
+
+        # 4. Command-scan uses active batch PN-2026-001 and snapshots its 2 materials
+        s1 = client.post("/api/pieces/command-scan", json={
+            "command": "CMD-HT101L-G1",
+            "prodDate": "2026-12-23",
+        })
+        assert s1.status_code == 200
+        p1 = s1.json()["piece"]
+        assert p1["productionNumber"] == "PN-2026-001"
+        assert len(p1["rawMaterials"]) == 2
+        assert {m["code"] for m in p1["rawMaterials"]} == {mats[0]["code"], "GEL-INFUSE"}
+
+        # 5. Switch active batch to PN-2026-002; new piece gets PN-2026-002 while p1 keeps its snapshot
+        act = client.post("/api/batches/PN-2026-002/activate")
+        assert act.status_code == 200
+        assert act.json()["isActive"] is True
+
+        s2 = client.post("/api/pieces/generate", json={
+            "modelCode": "HT207",
+            "prodDate": "2026-12-23",
+            "grade": "G1",
+            "quantity": 1,
+        })
+        assert s2.status_code == 201
+        p2 = s2.json()[0]
+        assert p2["productionNumber"] == "PN-2026-002"
+        assert len(p2["rawMaterials"]) == 1
+        assert p2["rawMaterials"][0]["lotNumber"] == "LOT-B2"
+
+        # 6. Deleting material from library does not erase historical piece snapshot
+        del_m = client.delete(f"/api/materials/{mat_id}")
+        assert del_m.status_code == 200
+        lk1 = client.get(f"/api/pieces/lookup/{p1['barcode']}")
+        assert lk1.status_code == 200
+        assert len(lk1.json()["rawMaterials"]) == 2
+
+        # 7. Delete batch
+        del_b = client.delete("/api/batches/PN-2026-002")
+        assert del_b.status_code == 200

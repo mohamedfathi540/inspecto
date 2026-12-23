@@ -76,7 +76,8 @@ def api_export_excel(
     ws2 = wb.create_sheet("Scanned Pieces Log")
     headers2 = [
         "Piece Barcode", "Model Code", "English Name", "Arabic Name", "Material",
-        "QC Grade", "Production Date", "QC Inspect Date", "QC Time",
+        "QC Grade", "Production Number", "Raw Materials Used",
+        "Production Date", "QC Inspect Date", "QC Time",
         "Defect Reason", "Inspector", "Notes",
     ]
     ws2.append(headers2)
@@ -86,14 +87,23 @@ def api_export_excel(
         cell.alignment = Alignment(horizontal="center", vertical="center")
 
     for p in report["pieces"]:
+        raw_mats_str = ", ".join(
+            f"{m.get('name', m.get('code', ''))}"
+            + (f" (Lot: {m['lotNumber']})" if m.get("lotNumber") else "")
+            + (f" [{m['ratio']}]" if m.get("ratio") else "")
+            for m in (p.get("rawMaterials") or [])
+        )
         ws2.append([
             p["barcode"], p["modelCode"], p["nameEn"], p["nameAr"], p["material"],
-            GRADE_LABELS.get(p["grade"], p["grade"]), p["prodDate"],
+            GRADE_LABELS.get(p["grade"], p["grade"]),
+            p.get("productionNumber", ""),
+            raw_mats_str,
+            p["prodDate"],
             p["qcDate"] or "", p["qcTime"] or "", p["defectReason"],
             p["inspector"], p["notes"],
         ])
 
-    for col_letter, width in zip("ABCDEFGHIJKL", [25, 13, 26, 26, 14, 18, 15, 15, 11, 24, 16, 22]):
+    for col_letter, width in zip("ABCDEFGHIJKLMN", [25, 13, 26, 26, 14, 18, 18, 36, 15, 15, 11, 24, 16, 22]):
         ws2.column_dimensions[col_letter].width = width
     ws2.freeze_panes = "A2"
 
@@ -119,5 +129,7 @@ def api_import_backup(payload: BackupPayload):
         models=[m.model_dump() for m in payload.models],
         pieces=[p.model_dump() for p in payload.pieces],
         sequences=payload.sequences,
+        raw_materials=[rm.model_dump() for rm in payload.rawMaterials],
+        batches=[b.model_dump() for b in payload.batches],
     )
     return {"status": "imported", "models": len(payload.models), "pieces": len(payload.pieces)}
