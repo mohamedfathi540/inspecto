@@ -172,11 +172,12 @@
         try {
           await window.InspectoAPI.health();
           backendOnline = true;
-          const [models, pieces, rawMaterials, batches] = await Promise.all([
+          const [models, pieces, rawMaterials, batches, boxLabels] = await Promise.all([
             window.InspectoAPI.listModels(),
             window.InspectoAPI.listPieces(2000),
             window.InspectoAPI.listMaterials(),
-            window.InspectoAPI.listBatches()
+            window.InspectoAPI.listBatches(),
+            window.InspectoAPI.listBoxes(500)
           ]);
           if (Array.isArray(models) && models.length > 0) state.models = models;
           if (Array.isArray(pieces)) state.pieces = pieces;
@@ -186,6 +187,7 @@
             const active = batches.find(b => b.isActive);
             state.activeProductionNumber = active ? active.productionNumber : '';
           }
+          if (Array.isArray(boxLabels)) state.boxLabels = boxLabels;
           saveState();
           renderAll();
         } catch (_) {
@@ -199,6 +201,7 @@
         sequences: {}, // key: `${modelCode}_${mmyydd}` -> last seq integer
         rawMaterials: [],
         batches: [],
+        boxLabels: [],
         activeProductionNumber: '',
         inspectorName: 'QC Inspector 1',
         soundOn: true
@@ -212,23 +215,28 @@
         dbMaterial: 'ALL',
         rmCategory: 'ALL',
         batchFilter: 'active',
+        boxMaterial: 'ALL',
+        boxGrade: 'G1',
         csMaterial: 'ALL',
         csSelectedCodes: new Set(),
         reportAllDates: false,
         currentBatchBarcodes: [],
+        currentBoxQueue: [],
         selections: {
           recentScans: new Set(),
           registry: new Set(),
           models: new Set(),
           batches: new Set(),
-          rawMaterials: new Set()
+          rawMaterials: new Set(),
+          boxes: new Set()
         },
         visibleIds: {
           recentScans: [],
           registry: [],
           models: [],
           batches: [],
-          rawMaterials: []
+          rawMaterials: [],
+          boxes: []
         }
       };
 
@@ -300,6 +308,7 @@
             if (parsed.sequences && typeof parsed.sequences === 'object') state.sequences = parsed.sequences;
             if (Array.isArray(parsed.rawMaterials)) state.rawMaterials = parsed.rawMaterials;
             if (Array.isArray(parsed.batches)) state.batches = parsed.batches;
+            if (Array.isArray(parsed.boxLabels)) state.boxLabels = parsed.boxLabels;
             if (typeof parsed.activeProductionNumber === 'string') state.activeProductionNumber = parsed.activeProductionNumber;
             if (parsed.inspectorName) state.inspectorName = parsed.inspectorName;
             if (typeof parsed.soundOn === 'boolean') state.soundOn = parsed.soundOn;
@@ -966,6 +975,8 @@
 
         document.getElementById('batch-count').textContent = batchPieces.length;
         document.getElementById('btn-print-batch').disabled = batchPieces.length === 0;
+        const printAllPieceBtn = document.getElementById('btn-print-all-piece-queue');
+        if (printAllPieceBtn) printAllPieceBtn.disabled = batchPieces.length === 0;
         document.getElementById('btn-scan-all-batch').disabled = batchPieces.filter(p => p.status !== 'SCANNED').length === 0;
 
         grid.replaceChildren();
@@ -1493,19 +1504,23 @@
         const tbody = document.getElementById('models-tbody');
         ui.visibleIds.models = filtered.map(m => m.code);
         if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No models match your search.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">No models match your search.</td></tr>';
           syncSelectionUI('models');
           return;
         }
         tbody.innerHTML = filtered.map(m => {
           const mCls = MAT_BADGE[m.material] || MAT_BADGE['Foam'];
           const checked = ui.selections.models.has(m.code) ? ' checked' : '';
+          const stdVal = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
           return '<tr class="hover:bg-slate-50">' +
             '<td class="w-9 px-3 py-2.5"><input type="checkbox" data-select-group="models" data-select-id="' + escapeHtml(m.code) + '"' + checked + ' class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></td>' +
             '<td class="px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">' + escapeHtml(m.code) + '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + mCls + '">' + escapeHtml(m.material) + '</span></td>' +
             '<td class="px-3 py-2.5 font-medium text-slate-800">' + escapeHtml(m.nameEn) + '</td>' +
             '<td class="px-3 py-2.5 text-right text-slate-700" dir="rtl">' + escapeHtml(m.nameAr || '') + '</td>' +
+            '<td class="px-3 py-2.5 text-center whitespace-nowrap">' +
+              '<input type="number" min="1" max="10000" data-std-box-model="' + escapeHtml(m.code) + '" value="' + escapeHtml(stdVal) + '" placeholder="—" title="Standard pieces per box (editable)" class="w-16 px-2 py-1 rounded-lg border border-slate-200 text-center font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">' +
+            '</td>' +
             '<td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">' +
               '<button type="button" data-quick-print="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold">Print</button>' +
               '<button type="button" data-edit-model="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold">Edit</button>' +
@@ -2504,6 +2519,761 @@
         pendingDefectBarcodes = [];
       }
 
+      // =====================================================================
+      // WAREHOUSE BOX PACKING LABELS
+      // =====================================================================
+      function setBoxGradeSelection(grade) {
+        ui.boxGrade = grade;
+        document.querySelectorAll('.box-grade-btn').forEach(btn => {
+          const g = btn.dataset.boxGrade;
+          const active = g === grade;
+          btn.className = 'box-grade-btn px-3 py-2 rounded-xl text-xs font-bold transition flex flex-col items-center gap-0.5 ' + (
+            active
+              ? (g === 'G1' ? 'border-2 border-emerald-600 bg-emerald-50 text-emerald-800'
+                 : g === 'G2' ? 'border-2 border-amber-500 bg-amber-50 text-amber-800'
+                 : 'border-2 border-rose-600 bg-rose-50 text-rose-800')
+              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          );
+        });
+      }
+
+      function renderBoxModelDropdown() {
+        const sel = document.getElementById('box-model-select');
+        if (!sel) return;
+        const search = (document.getElementById('box-model-search').value || '').trim().toLowerCase();
+        const prev = sel.value;
+
+        const filtered = state.models.filter(m => {
+          if (ui.boxMaterial !== 'ALL' && m.material !== ui.boxMaterial) return false;
+          if (!search) return true;
+          return m.code.toLowerCase().includes(search) ||
+                 m.nameEn.toLowerCase().includes(search) ||
+                 (m.nameAr && m.nameAr.toLowerCase().includes(search));
+        });
+
+        sel.replaceChildren();
+        filtered.forEach(m => {
+          const opt = document.createElement('option');
+          opt.value = m.code;
+          opt.textContent = m.code + ' — ' + m.nameEn + (m.nameAr ? ' (' + m.nameAr + ')' : '') + (m.stdBoxQty ? ' [' + m.stdBoxQty + '/box]' : '');
+          sel.appendChild(opt);
+        });
+        if (prev && filtered.some(m => m.code === prev)) sel.value = prev;
+        renderBoxSelectedModelInfo(prev !== sel.value);
+      }
+
+      function renderBoxSelectedModelInfo(syncQtyInput) {
+        const sel = document.getElementById('box-model-select');
+        const info = document.getElementById('box-model-info');
+        if (!sel || !info) return;
+        const m = findModel(sel.value);
+        if (!m) {
+          info.classList.add('hidden');
+          return;
+        }
+        info.classList.remove('hidden');
+        document.getElementById('box-info-code').textContent = m.code;
+        document.getElementById('box-info-ar').textContent = m.nameAr || '';
+        document.getElementById('box-info-en').textContent = m.nameEn || '';
+        const stdInput = document.getElementById('box-std-qty-inline');
+        if (stdInput) stdInput.value = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
+        if (syncQtyInput) {
+          const qtyInput = document.getElementById('box-pieces-qty');
+          if (qtyInput) qtyInput.value = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
+        }
+      }
+
+      function renderBoxProdNumDropdown() {
+        const sel = document.getElementById('box-prod-num-select');
+        if (!sel) return;
+        const prev = sel.value;
+        sel.replaceChildren();
+        const noneOpt = document.createElement('option');
+        noneOpt.value = '';
+        noneOpt.textContent = 'No Production Number';
+        sel.appendChild(noneOpt);
+
+        state.batches.filter(b => !b.isArchived).forEach(b => {
+          const opt = document.createElement('option');
+          opt.value = b.productionNumber;
+          opt.textContent = b.productionNumber + (b.isActive ? ' (Active)' : '');
+          sel.appendChild(opt);
+        });
+
+        if (prev && Array.from(sel.options).some(o => o.value === prev)) {
+          sel.value = prev;
+        } else if (state.activeProductionNumber && Array.from(sel.options).some(o => o.value === state.activeProductionNumber)) {
+          sel.value = state.activeProductionNumber;
+        }
+      }
+
+      async function saveModelStdBoxQty(modelCode, rawVal) {
+        const m = findModel(modelCode);
+        if (!m) return;
+        const trimmed = String(rawVal == null ? '' : rawVal).trim();
+        const parsed = trimmed === '' ? null : parseInt(trimmed, 10);
+        if (parsed !== null && (isNaN(parsed) || parsed < 1 || parsed > 10000)) {
+          showToast('Standard box quantity must be between 1 and 10000 (or empty).', 'error');
+          renderAll();
+          return;
+        }
+        m.stdBoxQty = parsed;
+        saveState();
+        if (backendOnline && window.InspectoAPI) {
+          try {
+            await window.InspectoAPI.updateModel(m.code, {
+              material: m.material,
+              nameEn: m.nameEn,
+              nameAr: m.nameAr || '',
+              stdBoxQty: parsed
+            });
+          } catch (_) {}
+        }
+        renderAll();
+        showToast(parsed != null ? ('Saved standard box qty (' + parsed + ' pcs) for ' + m.code) : ('Cleared standard box qty for ' + m.code), 'success');
+      }
+
+      async function generateBoxLabelBatch() {
+        const modelCode = document.getElementById('box-model-select').value;
+        const model = findModel(modelCode);
+        if (!model) {
+          showToast('Please select a product model first.', 'error');
+          return;
+        }
+        const piecesQty = parseInt(document.getElementById('box-pieces-qty').value, 10);
+        if (!piecesQty || piecesQty < 1) {
+          showToast('Please enter the number of pieces inside the box.', 'error');
+          document.getElementById('box-pieces-qty').focus();
+          return;
+        }
+        const packDate = document.getElementById('box-pack-date').value || getTodayISO();
+        const boxCount = Math.max(1, Math.min(100, parseInt(document.getElementById('box-count').value, 10) || 1));
+        document.getElementById('box-count').value = boxCount;
+        const grade = ui.boxGrade;
+        const productionNumber = document.getElementById('box-prod-num-select').value || '';
+        const notes = (document.getElementById('box-notes').value || '').trim();
+
+        if (backendOnline && window.InspectoAPI) {
+          try {
+            const created = await window.InspectoAPI.generateBoxes({
+              modelCode: model.code,
+              packDate,
+              grade,
+              piecesQty,
+              boxCount,
+              productionNumber,
+              notes,
+              packer: state.inspectorName
+            });
+            if (Array.isArray(created) && created.length) {
+              state.boxLabels = created.concat(state.boxLabels);
+              ui.currentBoxQueue = created.map(b => b.boxBarcode);
+              saveState();
+              renderAll();
+              showToast('Generated ' + created.length + ' box label(s) for ' + model.code + '.', 'success');
+              return;
+            }
+          } catch (err) {
+            showToast((err && err.message) || 'Failed to generate box labels', 'error');
+            return;
+          }
+        }
+
+        // Offline local fallback
+        const mmyydd = isoToMMYYDD(packDate);
+        const seqKey = 'BOX_' + model.code + '_' + mmyydd;
+        let lastSeq = state.sequences[seqKey] || 0;
+        const createdCodes = [];
+        for (let i = 0; i < boxCount; i++) {
+          lastSeq += 1;
+          const bc = 'BOX-' + model.code + '-' + mmyydd + '-' + grade + '-' + String(lastSeq).padStart(4, '0');
+          state.boxLabels.unshift({
+            boxBarcode: bc,
+            modelCode: model.code,
+            material: model.material,
+            nameEn: model.nameEn,
+            nameAr: model.nameAr || '',
+            grade,
+            packDate,
+            productionNumber,
+            piecesQty,
+            notes,
+            packer: state.inspectorName,
+            seq: lastSeq,
+            createdAt: new Date().toISOString()
+          });
+          createdCodes.push(bc);
+        }
+        state.sequences[seqKey] = lastSeq;
+        ui.currentBoxQueue = createdCodes;
+        saveState();
+        renderAll();
+        showToast('Generated ' + boxCount + ' box label(s) for ' + model.code + '.', 'success');
+      }
+
+      function renderBoxPreview() {
+        const grid = document.getElementById('box-preview-grid');
+        if (!grid) return;
+        const items = ui.currentBoxQueue
+          .map(bc => state.boxLabels.find(b => b.boxBarcode === bc))
+          .filter(Boolean);
+
+        document.getElementById('box-queue-count').textContent = items.length;
+        const printBatchBtn = document.getElementById('btn-print-box-batch');
+        if (printBatchBtn) printBatchBtn.disabled = items.length === 0;
+        const printAllBoxBtn = document.getElementById('btn-print-all-box-queue');
+        if (printAllBoxBtn) printAllBoxBtn.disabled = items.length === 0;
+
+        grid.replaceChildren();
+        if (items.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'col-span-full rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500';
+          empty.textContent = 'Select a model, grade, production number, and pieces inside the box, then click Generate Box Label(s).';
+          grid.appendChild(empty);
+          return;
+        }
+
+        items.forEach(b => {
+          const g = GRADE_META[b.grade] || GRADE_META.G1;
+          const card = document.createElement('div');
+          card.className = 'barcode-label-card rounded-xl p-3.5 shadow-xs flex flex-col gap-1.5';
+
+          // Top row: Model + Grade badge
+          const top = document.createElement('div');
+          top.className = 'flex items-center justify-between gap-1';
+          const modelSpan = document.createElement('span');
+          modelSpan.className = 'font-mono text-sm font-extrabold';
+          modelSpan.textContent = b.modelCode;
+          const gradeSpan = document.createElement('span');
+          gradeSpan.className = g.labelClass + ' px-2 py-0.5 rounded text-[11px] font-bold uppercase';
+          gradeSpan.textContent = g.code;
+          top.appendChild(modelSpan);
+          top.appendChild(gradeSpan);
+
+          // Product name (Arabic primary)
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'text-xs font-bold truncate text-right';
+          if (b.nameAr) nameDiv.setAttribute('dir', 'rtl');
+          nameDiv.textContent = b.nameAr || b.nameEn;
+
+          // Key Box Info Grid: Date, Production #, Qty
+          const meta = document.createElement('div');
+          meta.className = 'grid grid-cols-3 gap-1 text-[10px] font-mono font-bold border-y border-slate-200 py-1 my-0.5';
+          const dSpan = document.createElement('span');
+          dSpan.textContent = 'DATE: ' + b.packDate;
+          const pSpan = document.createElement('span');
+          pSpan.className = 'text-center truncate';
+          pSpan.textContent = b.productionNumber ? ('PN: ' + b.productionNumber) : 'PN: —';
+          const qSpan = document.createElement('span');
+          qSpan.className = 'text-right';
+          qSpan.textContent = 'QTY: ' + b.piecesQty + ' pcs';
+          meta.appendChild(dSpan);
+          meta.appendChild(pSpan);
+          meta.appendChild(qSpan);
+
+          // Code 128 Barcode
+          const svgWrap = document.createElement('div');
+          svgWrap.className = 'my-0.5';
+          const svgNode = createCode128SVGNode(b.boxBarcode, 46);
+          if (svgNode) svgWrap.appendChild(svgNode);
+
+          const bcText = document.createElement('div');
+          bcText.className = 'text-center text-[10px] font-mono font-bold';
+          bcText.textContent = b.boxBarcode;
+
+          card.appendChild(top);
+          card.appendChild(nameDiv);
+          card.appendChild(meta);
+          card.appendChild(svgWrap);
+          card.appendChild(bcText);
+
+          if (b.notes) {
+            const notesDiv = document.createElement('div');
+            notesDiv.className = 'text-[10px] font-semibold border-t border-slate-200 pt-1 truncate';
+            notesDiv.textContent = 'Note: ' + b.notes;
+            card.appendChild(notesDiv);
+          }
+
+          const actions = document.createElement('div');
+          actions.className = 'pt-1.5 mt-0.5 border-t border-slate-200 flex items-center justify-end gap-1.5 no-print';
+          const printBtn = document.createElement('button');
+          printBtn.type = 'button';
+          printBtn.dataset.printBox = b.boxBarcode;
+          printBtn.className = 'px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold transition';
+          printBtn.textContent = 'Print Box Label';
+          actions.appendChild(printBtn);
+          card.appendChild(actions);
+
+          grid.appendChild(card);
+        });
+      }
+
+      function printBoxLabels(boxBarcodes) {
+        if (!boxBarcodes || boxBarcodes.length === 0) {
+          showToast('No box labels to print.', 'warning');
+          return;
+        }
+        const sizeVal = (document.getElementById('box-label-size') && document.getElementById('box-label-size').value) || '100x60';
+        const dims = sizeVal.split('x');
+        const sheet = document.getElementById('print-sheet');
+        sheet.replaceChildren();
+
+        boxBarcodes.forEach(bc => {
+          const b = state.boxLabels.find(x => x.boxBarcode === bc);
+          if (!b) return;
+          const g = GRADE_META[b.grade] || GRADE_META.G1;
+
+          const item = document.createElement('div');
+          item.className = 'print-label-item';
+          item.style.width = dims[0] + 'mm';
+
+          const top = document.createElement('div');
+          top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;margin-bottom:2px;';
+          const mSpan = document.createElement('span');
+          mSpan.textContent = b.modelCode;
+          const gSpan = document.createElement('span');
+          gSpan.style.cssText = 'border:1.5px solid #000;padding:0 5px;border-radius:3px;';
+          gSpan.textContent = g.code;
+          top.appendChild(mSpan);
+          top.appendChild(gSpan);
+
+          const nameDiv = document.createElement('div');
+          nameDiv.style.cssText = 'font-size:11px;font-weight:700;margin-bottom:3px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+          if (b.nameAr) nameDiv.setAttribute('dir', 'rtl');
+          nameDiv.textContent = b.nameAr || b.nameEn;
+
+          const meta = document.createElement('div');
+          meta.style.cssText = 'display:flex;justify-content:space-between;font-family:monospace;font-size:10px;font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000;padding:2px 0;margin-bottom:3px;';
+          const dEl = document.createElement('span');
+          dEl.textContent = 'DATE:' + b.packDate;
+          const pEl = document.createElement('span');
+          pEl.textContent = 'PN:' + (b.productionNumber || '—');
+          const qEl = document.createElement('span');
+          qEl.textContent = 'QTY:' + b.piecesQty;
+          meta.appendChild(dEl);
+          meta.appendChild(pEl);
+          meta.appendChild(qEl);
+
+          const svgNode = createCode128SVGNode(b.boxBarcode, 48);
+
+          const bcRow = document.createElement('div');
+          bcRow.style.cssText = 'text-align:center;font-family:monospace;font-size:10px;font-weight:700;margin-top:2px;';
+          bcRow.textContent = b.boxBarcode;
+
+          item.appendChild(top);
+          item.appendChild(nameDiv);
+          item.appendChild(meta);
+          if (svgNode) item.appendChild(svgNode);
+          item.appendChild(bcRow);
+
+          if (b.notes) {
+            const notesDiv = document.createElement('div');
+            notesDiv.style.cssText = 'font-size:9px;font-weight:600;border-top:1px dashed #000;margin-top:3px;padding-top:2px;';
+            notesDiv.textContent = 'Notes: ' + b.notes;
+            item.appendChild(notesDiv);
+          }
+
+          sheet.appendChild(item);
+        });
+
+        document.body.classList.add('printing-labels');
+        setTimeout(() => {
+          window.print();
+          setTimeout(() => document.body.classList.remove('printing-labels'), 400);
+        }, 80);
+      }
+
+      function renderBoxesTable() {
+        const tbody = document.getElementById('boxes-tbody');
+        const navBadge = document.getElementById('nav-boxes-count');
+        const totalEl = document.getElementById('boxes-total-count');
+        if (navBadge) navBadge.textContent = state.boxLabels.length;
+        if (totalEl) totalEl.textContent = state.boxLabels.length;
+        if (!tbody) return;
+
+        const searchEl = document.getElementById('boxes-search');
+        const search = (searchEl ? searchEl.value : '').trim().toLowerCase();
+        const filtered = state.boxLabels.filter(b => {
+          if (!search) return true;
+          return b.boxBarcode.toLowerCase().includes(search) ||
+                 b.modelCode.toLowerCase().includes(search) ||
+                 (b.productionNumber && b.productionNumber.toLowerCase().includes(search)) ||
+                 (b.notes && b.notes.toLowerCase().includes(search));
+        });
+
+        tbody.replaceChildren();
+        ui.visibleIds.boxes = filtered.map(b => b.boxBarcode);
+
+        if (filtered.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 8;
+          td.className = 'px-4 py-8 text-center text-slate-500';
+          td.textContent = 'No packed box labels generated yet.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          syncSelectionUI('boxes');
+          return;
+        }
+
+        filtered.slice(0, 150).forEach(b => {
+          const g = GRADE_META[b.grade] || GRADE_META.G1;
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.appendChild(createSelectCell('boxes', b.boxBarcode));
+
+          const tdBc = document.createElement('td');
+          tdBc.className = 'px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap';
+          tdBc.textContent = b.boxBarcode;
+
+          const tdModel = document.createElement('td');
+          tdModel.className = 'px-3 py-2';
+          const mTop = document.createElement('div');
+          mTop.className = 'font-bold text-slate-800';
+          mTop.textContent = b.modelCode;
+          const mSub = document.createElement('div');
+          mSub.className = 'text-[10px] text-slate-500 truncate max-w-[140px]';
+          mSub.textContent = b.nameAr || b.nameEn;
+          tdModel.appendChild(mTop);
+          tdModel.appendChild(mSub);
+
+          const tdGrade = document.createElement('td');
+          tdGrade.className = 'px-3 py-2 whitespace-nowrap';
+          const gSpan = document.createElement('span');
+          gSpan.className = 'px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass;
+          gSpan.textContent = g.code;
+          tdGrade.appendChild(gSpan);
+
+          const tdQty = document.createElement('td');
+          tdQty.className = 'px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap';
+          tdQty.textContent = String(b.piecesQty) + ' pcs';
+
+          const tdPn = document.createElement('td');
+          tdPn.className = 'px-3 py-2 font-mono text-[11px] whitespace-nowrap';
+          if (b.productionNumber) {
+            const pnBtn = document.createElement('button');
+            pnBtn.type = 'button';
+            pnBtn.dataset.openBatch = b.productionNumber;
+            pnBtn.className = 'font-bold text-blue-700 hover:underline decoration-dotted';
+            pnBtn.textContent = b.productionNumber;
+            tdPn.appendChild(pnBtn);
+          } else {
+            tdPn.className += ' text-slate-400';
+            tdPn.textContent = '—';
+          }
+
+          const tdDateNotes = document.createElement('td');
+          tdDateNotes.className = 'px-3 py-2';
+          const dDiv = document.createElement('div');
+          dDiv.className = 'font-mono text-[11px] text-slate-600';
+          dDiv.textContent = b.packDate;
+          tdDateNotes.appendChild(dDiv);
+          if (b.notes) {
+            const nDiv = document.createElement('div');
+            nDiv.className = 'text-[10px] text-slate-500 truncate max-w-[160px]';
+            nDiv.title = b.notes;
+            nDiv.textContent = b.notes;
+            tdDateNotes.appendChild(nDiv);
+          }
+
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-3 py-2 text-right whitespace-nowrap space-x-1';
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.dataset.printBox = b.boxBarcode;
+          pBtn.className = 'px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold';
+          pBtn.textContent = 'Print';
+          const dBtn = document.createElement('button');
+          dBtn.type = 'button';
+          dBtn.dataset.delBox = b.boxBarcode;
+          dBtn.className = 'px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold';
+          dBtn.textContent = 'Delete';
+          tdAct.appendChild(pBtn);
+          tdAct.appendChild(dBtn);
+
+          tr.appendChild(tdBc);
+          tr.appendChild(tdModel);
+          tr.appendChild(tdGrade);
+          tr.appendChild(tdQty);
+          tr.appendChild(tdPn);
+          tr.appendChild(tdDateNotes);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+        syncSelectionUI('boxes');
+      }
+
+      function computeDailyBoxPlan() {
+        const dateEl = document.getElementById('box-plan-date');
+        const gradeEl = document.getElementById('box-plan-grade');
+        const targetDate = (dateEl && dateEl.value) || getTodayISO();
+        const gradeFilter = (gradeEl && gradeEl.value) || 'G1';
+
+        const gradeAllowed = (g) => {
+          if (gradeFilter === 'ALL') return true;
+          if (gradeFilter === 'G1') return g === 'G1' || g === 'G2';
+          if (gradeFilter === 'G1_ONLY') return g === 'G1';
+          if (gradeFilter === 'G2_ONLY') return g === 'G2';
+          if (gradeFilter === 'SC_ONLY') return g === 'SC';
+          return true;
+        };
+
+        // Group daily scanned pieces by modelCode + grade
+        const map = new Map();
+        state.pieces.forEach(p => {
+          if (p.status !== 'SCANNED') return;
+          if (p.qcDate !== targetDate) return;
+          if (!gradeAllowed(p.grade)) return;
+          const key = p.modelCode + '__' + p.grade;
+          if (!map.has(key)) {
+            const m = findModel(p.modelCode);
+            map.set(key, {
+              key,
+              modelCode: p.modelCode,
+              nameEn: (m && m.nameEn) || p.nameEn || p.modelCode,
+              nameAr: (m && m.nameAr) || p.nameAr || '',
+              grade: p.grade,
+              produced: 0,
+              packed: 0,
+              stdBoxQty: m ? m.stdBoxQty : null,
+              productionNumber: p.productionNumber || ''
+            });
+          }
+          const entry = map.get(key);
+          entry.produced += 1;
+          if (!entry.productionNumber && p.productionNumber) entry.productionNumber = p.productionNumber;
+        });
+
+        // Subtract pieces already packed in box labels on the same date
+        state.boxLabels.forEach(b => {
+          if (b.packDate !== targetDate) return;
+          const key = b.modelCode + '__' + b.grade;
+          if (map.has(key)) {
+            map.get(key).packed += Number(b.piecesQty) || 0;
+          }
+        });
+
+        return Array.from(map.values())
+          .map(item => {
+            const remaining = Math.max(0, item.produced - item.packed);
+            let fullBoxes = 0;
+            let partialQty = 0;
+            let totalBoxes = 0;
+            if (remaining > 0 && item.stdBoxQty && item.stdBoxQty > 0) {
+              fullBoxes = Math.floor(remaining / item.stdBoxQty);
+              partialQty = remaining % item.stdBoxQty;
+              totalBoxes = fullBoxes + (partialQty > 0 ? 1 : 0);
+            }
+            return Object.assign(item, { targetDate, remaining, fullBoxes, partialQty, totalBoxes });
+          })
+          .sort((a, b) => (b.remaining - a.remaining) || a.modelCode.localeCompare(b.modelCode));
+      }
+
+      async function generatePlanRowBoxes(item, quiet) {
+        if (!item || item.remaining <= 0) return [];
+        if (!item.stdBoxQty || item.stdBoxQty < 1) {
+          if (!quiet) showToast('Set Std Box Qty for ' + item.modelCode + ' first.', 'warning');
+          return [];
+        }
+        const packDate = item.targetDate || getTodayISO();
+        const pn = item.productionNumber || state.activeProductionNumber || '';
+        const allCreated = [];
+
+        const runCreate = async (piecesQty, boxCount, notes) => {
+          if (backendOnline && window.InspectoAPI) {
+            const created = await window.InspectoAPI.generateBoxes({
+              modelCode: item.modelCode,
+              packDate,
+              grade: item.grade,
+              piecesQty,
+              boxCount,
+              productionNumber: pn,
+              notes,
+              packer: state.inspectorName
+            });
+            if (Array.isArray(created)) {
+              state.boxLabels = created.concat(state.boxLabels);
+              created.forEach(c => allCreated.push(c.boxBarcode));
+            }
+            return;
+          }
+          // Offline fallback
+          const m = findModel(item.modelCode);
+          const mmyydd = isoToMMYYDD(packDate);
+          const seqKey = 'BOX_' + item.modelCode + '_' + mmyydd;
+          let lastSeq = state.sequences[seqKey] || 0;
+          for (let i = 0; i < boxCount; i++) {
+            lastSeq += 1;
+            const bc = 'BOX-' + item.modelCode + '-' + mmyydd + '-' + item.grade + '-' + String(lastSeq).padStart(4, '0');
+            state.boxLabels.unshift({
+              boxBarcode: bc,
+              modelCode: item.modelCode,
+              material: (m && m.material) || 'Foam',
+              nameEn: item.nameEn,
+              nameAr: item.nameAr,
+              grade: item.grade,
+              packDate,
+              productionNumber: pn,
+              piecesQty,
+              notes,
+              packer: state.inspectorName,
+              seq: lastSeq,
+              createdAt: new Date().toISOString()
+            });
+            allCreated.push(bc);
+          }
+          state.sequences[seqKey] = lastSeq;
+        };
+
+        try {
+          if (item.fullBoxes > 0) {
+            await runCreate(item.stdBoxQty, item.fullBoxes, '');
+          }
+          if (item.partialQty > 0) {
+            await runCreate(item.partialQty, 1, 'Partial box (' + item.partialQty + '/' + item.stdBoxQty + ')');
+          }
+        } catch (err) {
+          if (!quiet) showToast((err && err.message) || 'Failed to generate boxes', 'error');
+          return allCreated;
+        }
+
+        if (!quiet && allCreated.length > 0) {
+          ui.currentBoxQueue = allCreated.concat(ui.currentBoxQueue);
+          saveState();
+          renderAll();
+          showToast('Generated ' + allCreated.length + ' box label(s) for ' + item.modelCode + ' (' + item.grade + ').', 'success');
+        }
+        return allCreated;
+      }
+
+      function renderDailyBoxPlan() {
+        const tbody = document.getElementById('box-plan-tbody');
+        const genAllBtn = document.getElementById('btn-generate-all-plan-boxes');
+        if (!tbody) return;
+
+        const plan = computeDailyBoxPlan();
+        const readyRows = plan.filter(r => r.remaining > 0 && r.totalBoxes > 0);
+        if (genAllBtn) genAllBtn.disabled = readyRows.length === 0;
+
+        tbody.replaceChildren();
+        if (plan.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 8;
+          td.className = 'px-4 py-6 text-center text-slate-500';
+          td.textContent = 'No inspected pieces found for this date and grade filter. Scan pieces on Print & Scan first, or pick another date.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        plan.forEach(item => {
+          const g = GRADE_META[item.grade] || GRADE_META.G1;
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+
+          // Model
+          const tdModel = document.createElement('td');
+          tdModel.className = 'px-4 py-2.5';
+          const mTop = document.createElement('div');
+          mTop.className = 'font-mono font-bold text-slate-900';
+          mTop.textContent = item.modelCode;
+          const mSub = document.createElement('div');
+          mSub.className = 'text-[11px] text-slate-500 truncate max-w-[180px]';
+          mSub.textContent = item.nameAr || item.nameEn;
+          tdModel.appendChild(mTop);
+          tdModel.appendChild(mSub);
+
+          // Grade
+          const tdGrade = document.createElement('td');
+          tdGrade.className = 'px-3 py-2.5 whitespace-nowrap';
+          const gSpan = document.createElement('span');
+          gSpan.className = 'px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass;
+          gSpan.textContent = g.code;
+          tdGrade.appendChild(gSpan);
+
+          // Produced / Packed / Remaining
+          const tdProd = document.createElement('td');
+          tdProd.className = 'px-3 py-2.5 text-right font-mono font-bold text-slate-900';
+          tdProd.textContent = String(item.produced);
+
+          const tdPacked = document.createElement('td');
+          tdPacked.className = 'px-3 py-2.5 text-right font-mono text-emerald-700 font-semibold';
+          tdPacked.textContent = String(item.packed);
+
+          const tdRem = document.createElement('td');
+          tdRem.className = 'px-3 py-2.5 text-right font-mono font-bold ' + (item.remaining > 0 ? 'text-blue-700' : 'text-slate-400');
+          tdRem.textContent = String(item.remaining);
+
+          // Inline Editable Std Box Qty
+          const tdStd = document.createElement('td');
+          tdStd.className = 'px-3 py-2.5 text-center';
+          const stdInput = document.createElement('input');
+          stdInput.type = 'number';
+          stdInput.min = '1';
+          stdInput.max = '10000';
+          stdInput.dataset.stdBoxModel = item.modelCode;
+          stdInput.value = item.stdBoxQty != null ? String(item.stdBoxQty) : '';
+          stdInput.placeholder = 'Set qty';
+          stdInput.className = 'w-20 px-2 py-1 rounded-lg border border-slate-200 text-center font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500';
+          tdStd.appendChild(stdInput);
+
+          // Boxes Needed breakdown
+          const tdBoxes = document.createElement('td');
+          tdBoxes.className = 'px-3 py-2.5 text-xs';
+          if (item.remaining === 0) {
+            const done = document.createElement('span');
+            done.className = 'px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[10px]';
+            done.textContent = '✓ All Packed';
+            tdBoxes.appendChild(done);
+          } else if (!item.stdBoxQty) {
+            const hint = document.createElement('span');
+            hint.className = 'text-amber-700 font-medium text-[11px]';
+            hint.textContent = 'Enter Std Box Qty →';
+            tdBoxes.appendChild(hint);
+          } else {
+            const parts = [];
+            if (item.fullBoxes > 0) parts.push(item.fullBoxes + ' × ' + item.stdBoxQty + ' pcs');
+            if (item.partialQty > 0) parts.push('1 × ' + item.partialQty + ' pcs (partial)');
+            const bold = document.createElement('span');
+            bold.className = 'font-bold text-slate-900';
+            bold.textContent = item.totalBoxes + ' box' + (item.totalBoxes === 1 ? '' : 'es') + ' ';
+            const detail = document.createElement('span');
+            detail.className = 'text-[11px] text-slate-500 font-mono';
+            detail.textContent = '(' + parts.join(' + ') + ')';
+            tdBoxes.appendChild(bold);
+            tdBoxes.appendChild(detail);
+          }
+
+          // Action button
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap';
+          if (item.remaining > 0 && item.totalBoxes > 0) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition';
+            btn.textContent = 'Generate ' + item.totalBoxes + ' Box' + (item.totalBoxes === 1 ? '' : 'es');
+            btn.addEventListener('click', () => generatePlanRowBoxes(item, false));
+            tdAct.appendChild(btn);
+          } else {
+            const dash = document.createElement('span');
+            dash.className = 'text-slate-400';
+            dash.textContent = '—';
+            tdAct.appendChild(dash);
+          }
+
+          tr.appendChild(tdModel);
+          tr.appendChild(tdGrade);
+          tr.appendChild(tdProd);
+          tr.appendChild(tdPacked);
+          tr.appendChild(tdRem);
+          tr.appendChild(tdStd);
+          tr.appendChild(tdBoxes);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+      }
+
       function renderAll() {
         document.getElementById('nav-inspector-name').textContent = state.inspectorName;
         renderActiveBatchBar();
@@ -2512,9 +3282,18 @@
         renderWorkstationKPIsAndFeed();
         renderRegistryTable();
         renderModelsTable();
+        const navBoxes = document.getElementById('nav-boxes-count');
+        if (navBoxes) navBoxes.textContent = state.boxLabels.length;
         if (ui.activeTab === 'materials') {
           renderBatchesTable();
           renderRawMaterialsTable();
+        }
+        if (ui.activeTab === 'boxes') {
+          renderDailyBoxPlan();
+          renderBoxModelDropdown();
+          renderBoxProdNumDropdown();
+          renderBoxPreview();
+          renderBoxesTable();
         }
         if (ui.activeTab === 'report') renderReport();
         if (ui.activeTab === 'control-sheet') renderControlSheet();
@@ -2538,6 +3317,13 @@
         if (tabName === 'materials') {
           renderBatchesTable();
           renderRawMaterialsTable();
+        }
+        if (tabName === 'boxes') {
+          renderDailyBoxPlan();
+          renderBoxModelDropdown();
+          renderBoxProdNumDropdown();
+          renderBoxPreview();
+          renderBoxesTable();
         }
         if (tabName === 'report') renderReport();
         if (tabName === 'control-sheet') renderControlSheet();
@@ -2646,6 +3432,8 @@
         // Generate / Print / Scan All / Clear Batch
         document.getElementById('btn-generate-labels').addEventListener('click', generateBarcodeBatch);
         document.getElementById('btn-print-batch').addEventListener('click', () => printLabels(ui.currentBatchBarcodes));
+        const btnPrintAllPieceQ = document.getElementById('btn-print-all-piece-queue');
+        if (btnPrintAllPieceQ) btnPrintAllPieceQ.addEventListener('click', () => printLabels(ui.currentBatchBarcodes));
         document.getElementById('btn-scan-all-batch').addEventListener('click', () => {
           let count = 0;
           ui.currentBatchBarcodes.forEach(bc => {
@@ -2727,6 +3515,77 @@
           });
         });
         document.getElementById('db-search').addEventListener('input', renderModelsTable);
+
+        // Box Packing Tab Controls
+        const boxPlanDateEl = document.getElementById('box-plan-date');
+        if (boxPlanDateEl) boxPlanDateEl.addEventListener('change', renderDailyBoxPlan);
+        const boxPlanGradeEl = document.getElementById('box-plan-grade');
+        if (boxPlanGradeEl) boxPlanGradeEl.addEventListener('change', renderDailyBoxPlan);
+        const btnGenAllPlan = document.getElementById('btn-generate-all-plan-boxes');
+        if (btnGenAllPlan) {
+          btnGenAllPlan.addEventListener('click', async () => {
+            const ready = computeDailyBoxPlan().filter(r => r.remaining > 0 && r.totalBoxes > 0);
+            if (ready.length === 0) return;
+            const createdAll = [];
+            for (const row of ready) {
+              const codes = await generatePlanRowBoxes(row, true);
+              codes.forEach(c => createdAll.push(c));
+            }
+            if (createdAll.length > 0) {
+              ui.currentBoxQueue = createdAll.concat(ui.currentBoxQueue);
+              saveState();
+              renderAll();
+              showToast('Generated ' + createdAll.length + ' box label(s) for today\'s production.', 'success');
+            }
+          });
+        }
+
+        document.querySelectorAll('[data-box-mat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ui.boxMaterial = btn.dataset.boxMat;
+            document.querySelectorAll('[data-box-mat]').forEach(b => b.classList.toggle('active', b === btn));
+            renderBoxModelDropdown();
+          });
+        });
+        const boxSearchEl = document.getElementById('box-model-search');
+        if (boxSearchEl) boxSearchEl.addEventListener('input', renderBoxModelDropdown);
+        const boxSelectEl = document.getElementById('box-model-select');
+        if (boxSelectEl) boxSelectEl.addEventListener('change', () => renderBoxSelectedModelInfo(true));
+        document.querySelectorAll('.box-grade-btn').forEach(btn => {
+          btn.addEventListener('click', () => setBoxGradeSelection(btn.dataset.boxGrade));
+        });
+        const btnSaveStdQty = document.getElementById('btn-save-std-box-qty');
+        if (btnSaveStdQty) {
+          btnSaveStdQty.addEventListener('click', () => {
+            const code = document.getElementById('box-model-select').value;
+            const val = document.getElementById('box-std-qty-inline').value;
+            saveModelStdBoxQty(code, val);
+            const qtyInput = document.getElementById('box-pieces-qty');
+            if (qtyInput && val) qtyInput.value = val;
+          });
+        }
+        const btnGenBoxes = document.getElementById('btn-generate-boxes');
+        if (btnGenBoxes) btnGenBoxes.addEventListener('click', generateBoxLabelBatch);
+        const btnPrintBoxBatch = document.getElementById('btn-print-box-batch');
+        if (btnPrintBoxBatch) btnPrintBoxBatch.addEventListener('click', () => printBoxLabels(ui.currentBoxQueue));
+        const btnPrintAllBoxQ = document.getElementById('btn-print-all-box-queue');
+        if (btnPrintAllBoxQ) btnPrintAllBoxQ.addEventListener('click', () => printBoxLabels(ui.currentBoxQueue));
+        const btnClearBoxQueue = document.getElementById('btn-clear-box-queue');
+        if (btnClearBoxQueue) {
+          btnClearBoxQueue.addEventListener('click', () => {
+            ui.currentBoxQueue = [];
+            renderBoxPreview();
+          });
+        }
+        const boxesSearchEl = document.getElementById('boxes-search');
+        if (boxesSearchEl) boxesSearchEl.addEventListener('input', renderBoxesTable);
+        const btnBulkPrintBoxes = document.getElementById('btn-bulk-print-boxes');
+        if (btnBulkPrintBoxes) {
+          btnBulkPrintBoxes.addEventListener('click', () => {
+            const codes = Array.from(ui.selections.boxes);
+            if (codes.length > 0) printBoxLabels(codes);
+          });
+        }
 
         // Active Production Batch Bar & Materials/Batches Tab Controls
         const activeBatchSelect = document.getElementById('active-batch-select');
@@ -3043,6 +3902,8 @@
           document.getElementById('model-mat-input').value = 'Foam';
           document.getElementById('model-en-input').value = '';
           document.getElementById('model-ar-input').value = '';
+          const stdEl = document.getElementById('model-std-box-input');
+          if (stdEl) stdEl.value = '';
           modelModal.classList.remove('hidden');
         });
         document.getElementById('btn-close-model-modal').addEventListener('click', () => modelModal.classList.add('hidden'));
@@ -3055,20 +3916,22 @@
           const material = document.getElementById('model-mat-input').value;
           const nameEn = document.getElementById('model-en-input').value.trim();
           const nameAr = document.getElementById('model-ar-input').value.trim();
+          const rawStd = (document.getElementById('model-std-box-input') && document.getElementById('model-std-box-input').value.trim()) || '';
+          const stdBoxQty = rawStd ? parseInt(rawStd, 10) : null;
           if (!code || !nameEn) return;
 
           if (origCode) {
             const idx = state.models.findIndex(m => m.code === origCode);
-            if (idx >= 0) state.models[idx] = { code, material, nameEn, nameAr };
-            if (backendOnline && window.InspectoAPI) window.InspectoAPI.updateModel(code, { material, nameEn, nameAr }).catch(() => {});
+            if (idx >= 0) state.models[idx] = { code, material, nameEn, nameAr, stdBoxQty };
+            if (backendOnline && window.InspectoAPI) window.InspectoAPI.updateModel(code, { material, nameEn, nameAr, stdBoxQty }).catch(() => {});
             showToast('Updated model ' + code, 'success');
           } else {
             if (findModel(code)) {
               showToast('Model code ' + code + ' already exists.', 'error');
               return;
             }
-            state.models.unshift({ code, material, nameEn, nameAr });
-            if (backendOnline && window.InspectoAPI) window.InspectoAPI.createModel({ code, material, nameEn, nameAr }).catch(() => {});
+            state.models.unshift({ code, material, nameEn, nameAr, stdBoxQty });
+            if (backendOnline && window.InspectoAPI) window.InspectoAPI.createModel({ code, material, nameEn, nameAr, stdBoxQty }).catch(() => {});
             showToast('Added new model ' + code, 'success');
           }
           saveState();
@@ -3263,6 +4126,11 @@
             if (rowChk.checked) set.add(id);
             else set.delete(id);
             syncSelectionUI(group);
+            return;
+          }
+          const stdBoxInput = e.target.closest('[data-std-box-model]');
+          if (stdBoxInput) {
+            saveModelStdBoxQty(stdBoxInput.dataset.stdBoxModel, stdBoxInput.value);
           }
         });
 
@@ -3418,7 +4286,40 @@
                 renderAll();
                 showToast('Removed ' + ids.length + ' raw material(s).', 'info');
               });
+            } else if (group === 'boxes') {
+              openConfirm('Delete ' + ids.length + ' Selected Box Label(s)?', 'Remove ' + ids.length + ' box label(s) from the packing log?', async () => {
+                const idSet = new Set(ids);
+                state.boxLabels = state.boxLabels.filter(b => !idSet.has(b.boxBarcode));
+                ui.currentBoxQueue = ui.currentBoxQueue.filter(bc => !idSet.has(bc));
+                if (backendOnline && window.InspectoAPI) {
+                  await Promise.all(ids.map(bc => window.InspectoAPI.deleteBox(bc).catch(() => {})));
+                }
+                ui.selections.boxes.clear();
+                saveState();
+                renderAll();
+                showToast('Deleted ' + ids.length + ' box label(s).', 'info');
+              });
             }
+            return;
+          }
+          const printBoxBtn = e.target.closest('[data-print-box]');
+          if (printBoxBtn) {
+            printBoxLabels([printBoxBtn.dataset.printBox]);
+            return;
+          }
+          const delBoxBtn = e.target.closest('[data-del-box]');
+          if (delBoxBtn) {
+            const bc = delBoxBtn.dataset.delBox;
+            openConfirm('Delete Box Label?', 'Remove box label ' + bc + ' from the packing log?', async () => {
+              state.boxLabels = state.boxLabels.filter(b => b.boxBarcode !== bc);
+              ui.currentBoxQueue = ui.currentBoxQueue.filter(x => x !== bc);
+              if (backendOnline && window.InspectoAPI) {
+                try { await window.InspectoAPI.deleteBox(bc); } catch (_) {}
+              }
+              saveState();
+              renderAll();
+              showToast('Deleted box label ' + bc, 'info');
+            });
             return;
           }
           const editDefect = e.target.closest('[data-edit-defect]');
@@ -3481,6 +4382,8 @@
             document.getElementById('model-mat-input').value = m.material;
             document.getElementById('model-en-input').value = m.nameEn;
             document.getElementById('model-ar-input').value = m.nameAr || '';
+            const stdEl = document.getElementById('model-std-box-input');
+            if (stdEl) stdEl.value = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
             modelModal.classList.remove('hidden');
             return;
           }
@@ -3568,6 +4471,10 @@
       const today = getTodayISO();
       document.getElementById('gen-prod-date').value = today;
       document.getElementById('report-date').value = today;
+      const boxDateEl = document.getElementById('box-pack-date');
+      if (boxDateEl) boxDateEl.value = today;
+      const boxPlanDateInit = document.getElementById('box-plan-date');
+      if (boxPlanDateInit) boxPlanDateInit.value = today;
       bindEvents();
       if (window.InspectoI18n) window.InspectoI18n.applyTranslations(document);
       updateThemeUI();

@@ -42,6 +42,11 @@
     unarchiveBatch: (pn) => request('/batches/' + encodeURIComponent(pn) + '/unarchive', { method: 'POST' }),
     deleteBatch: (pn) => request('/batches/' + encodeURIComponent(pn), { method: 'DELETE' }),
 
+    // Warehouse Box Packing Labels
+    listBoxes: (limit) => request('/boxes?limit=' + (limit || 500)),
+    generateBoxes: (payload) => request('/boxes/generate', { method: 'POST', body: JSON.stringify(payload) }),
+    deleteBox: (boxBarcode) => request('/boxes/' + encodeURIComponent(boxBarcode), { method: 'DELETE' }),
+
     // Pieces & Scanning
     listPieces: (limit) => request('/pieces?limit=' + (limit || 1000)),
     generateBatch: (payload) => request('/pieces/generate', { method: 'POST', body: JSON.stringify(payload) }),

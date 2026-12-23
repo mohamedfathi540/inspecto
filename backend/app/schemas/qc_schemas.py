@@ -13,6 +13,7 @@ class ProductModelBase(BaseModel):
     material: MaterialType
     nameEn: str = Field(..., min_length=1, max_length=120)
     nameAr: str = Field("", max_length=160)
+    stdBoxQty: Optional[int] = Field(None, ge=1, le=10000)
 
 
 class ProductModelCreate(ProductModelBase):
@@ -23,6 +24,7 @@ class ProductModelUpdate(BaseModel):
     material: MaterialType
     nameEn: str = Field(..., min_length=1, max_length=120)
     nameAr: str = Field("", max_length=160)
+    stdBoxQty: Optional[int] = Field(None, ge=1, le=10000)
 
 
 class RawMaterialBase(BaseModel):
@@ -190,10 +192,38 @@ class DailyReportResponse(BaseModel):
     pieces: List[PieceRecord]
 
 
+class GenerateBoxLabelsRequest(BaseModel):
+    modelCode: str = Field(..., min_length=2, max_length=32)
+    packDate: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    grade: GradeType = "G1"
+    piecesQty: int = Field(..., ge=1, le=10000)
+    boxCount: int = Field(1, ge=1, le=100)
+    productionNumber: str = Field("", max_length=64)
+    notes: str = Field("", max_length=400)
+    packer: str = Field("QC Inspector 1", max_length=80)
+
+
+class BoxLabelRecord(BaseModel):
+    boxBarcode: str
+    modelCode: str
+    material: str
+    nameEn: str
+    nameAr: str = ""
+    grade: GradeType
+    packDate: str
+    productionNumber: str = ""
+    piecesQty: int
+    notes: str = ""
+    packer: str = ""
+    seq: int
+    createdAt: str
+
+
 class BackupPayload(BaseModel):
     models: List[ProductModelBase]
     pieces: List[PieceRecord]
     sequences: Dict[str, int] = Field(default_factory=dict)
     rawMaterials: List[RawMaterialRecord] = Field(default_factory=list)
     batches: List[ProductionBatchRecord] = Field(default_factory=list)
+    boxLabels: List[BoxLabelRecord] = Field(default_factory=list)
     inspectorName: Optional[str] = "QC Inspector 1"

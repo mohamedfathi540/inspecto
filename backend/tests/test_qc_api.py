@@ -290,3 +290,57 @@ def test_raw_materials_and_production_batches():
         # 8. Delete batch
         del_b = client.delete("/api/batches/PN-2026-002")
         assert del_b.status_code == 200
+
+
+def test_warehouse_box_packing_and_std_box_qty():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        os.environ["DB_PATH"] = os.path.join(tmpdir, "test_inspecto_boxes.db")
+        from app.database import init_db
+        from app.main import app
+
+        init_db()
+        client = TestClient(app)
+
+        # 1. Seeded models start with stdBoxQty = None (empty until configured)
+        models = client.get("/api/models").json()
+        ht101l = next(m for m in models if m["code"] == "HT101L")
+        assert ht101l["stdBoxQty"] is None
+
+        # 2. Standard box qty is editable per model
+        upd = client.put("/api/models/HT101L", json={
+            "material": ht101l["material"],
+            "nameEn": ht101l["nameEn"],
+            "nameAr": ht101l["nameAr"],
+            "stdBoxQty": 20,
+        })
+        assert upd.status_code == 200
+        assert upd.json()["stdBoxQty"] == 20
+
+        # 3. Generate 2 warehouse box labels with date, grade, model, production number, qty, and notes
+        gen = client.post("/api/boxes/generate", json={
+            "modelCode": "HT101L",
+            "packDate": "2026-12-23",
+            "grade": "G1",
+            "piecesQty": 20,
+            "boxCount": 2,
+            "productionNumber": "PN-2026-010",
+            "notes": "Export pallet A",
+            "packer": "Warehouse Team 1",
+        })
+        assert gen.status_code == 201
+        boxes = gen.json()
+        assert len(boxes) == 2
+        assert boxes[0]["boxBarcode"] == "BOX-HT101L-122623-G1-0001"
+        assert boxes[1]["boxBarcode"] == "BOX-HT101L-122623-G1-0002"
+        assert boxes[0]["piecesQty"] == 20
+        assert boxes[0]["productionNumber"] == "PN-2026-010"
+        assert boxes[0]["notes"] == "Export pallet A"
+
+        # 4. List & delete box label
+        listed = client.get("/api/boxes")
+        assert listed.status_code == 200
+        assert len(listed.json()) == 2
+
+        d = client.delete(f"/api/boxes/{boxes[0]['boxBarcode']}")
+        assert d.status_code == 200
+        assert len(client.get("/api/boxes").json()) == 1

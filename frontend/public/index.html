@@ -69,6 +69,11 @@
           <span data-i18n="tabMaterials">Materials &amp; Batches</span>
           <span id="nav-materials-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">0</span>
         </button>
+        <button type="button" data-tab="boxes" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="package" class="w-3.5 h-3.5"></i>
+          <span data-i18n="tabBoxes">Box Packing</span>
+          <span id="nav-boxes-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">0</span>
+        </button>
         <button type="button" data-tab="control-sheet" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
           <span data-i18n="tabControlSheet">Control Sheet</span>
@@ -316,7 +321,13 @@
             <div class="pt-2 border-t border-slate-100">
               <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-semibold text-slate-700">Generated Label Queue (<span id="batch-count">0</span>)</span>
-                <button type="button" id="btn-clear-batch" class="text-[11px] font-medium text-slate-500 hover:text-rose-600 transition">Clear preview</button>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="btn-print-all-piece-queue" disabled class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-semibold transition flex items-center gap-1">
+                    <i data-lucide="printer" class="w-3 h-3"></i>
+                    <span>Print All Labels</span>
+                  </button>
+                  <button type="button" id="btn-clear-batch" class="text-[11px] font-medium text-slate-500 hover:text-rose-600 transition">Clear preview</button>
+                </div>
               </div>
               <div id="batch-preview-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
                 <div class="col-span-full rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
@@ -669,6 +680,7 @@
                 <th class="px-3 py-2.5 font-semibold">Material</th>
                 <th class="px-3 py-2.5 font-semibold">English Name</th>
                 <th class="px-3 py-2.5 font-semibold text-right">Arabic Name</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Std Box Qty</th>
                 <th class="px-4 py-2.5 font-semibold text-right">Actions</th>
               </tr>
             </thead>
@@ -799,7 +811,228 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 6: PRINTABLE CONTROL SHEET ==================== -->
+    <!-- ==================== TAB 6: WAREHOUSE BOX PACKING ==================== -->
+    <section id="pane-boxes" class="tab-pane hidden space-y-5">
+      <!-- Daily Auto-Packing Plan (Calculated from Daily QC Production) -->
+      <div class="bg-white rounded-2xl border border-blue-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="calculator" class="w-4 h-4 text-blue-600"></i>
+              <span>Daily Packing Plan (Auto-Calculated from Daily Production)</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Reads inspected pieces from the selected day, subtracts already-packed boxes, and calculates exact full + partial boxes needed.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="date" id="box-plan-date" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium">
+            <select id="box-plan-grade" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium">
+              <option value="ALL">All Grades</option>
+              <option value="G1" selected>G1 + G2 (Packable)</option>
+              <option value="G1_ONLY">First Grade (G1) Only</option>
+              <option value="G2_ONLY">Second Grade (G2) Only</option>
+              <option value="SC_ONLY">Scrap (SC) Only</option>
+            </select>
+            <button type="button" id="btn-generate-all-plan-boxes" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+              <i data-lucide="package-check" class="w-3.5 h-3.5"></i>
+              <span>Generate All Needed Boxes</span>
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+              <tr>
+                <th class="px-4 py-2.5 font-semibold">Model</th>
+                <th class="px-3 py-2.5 font-semibold">Grade</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Produced</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Packed</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Remaining</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Std Box Qty</th>
+                <th class="px-3 py-2.5 font-semibold">Boxes Needed</th>
+                <th class="px-4 py-2.5 font-semibold text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="box-plan-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <!-- LEFT: Box Barcode Label Generator -->
+        <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="package" class="w-4 h-4 text-blue-600"></i>
+              <h2 class="text-sm font-bold text-slate-900">Generate Warehouse Box Label</h2>
+            </div>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">BOX-MODEL-MMYYDD-GRADE-SEQ</span>
+          </div>
+
+          <div class="p-5 space-y-4">
+            <!-- Material Filter Pills -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-medium text-slate-500 mr-1">Material:</span>
+              <button type="button" data-box-mat="ALL" class="mat-pill active px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-medium transition">All</button>
+              <button type="button" data-box-mat="Foam" class="mat-pill px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Foam</button>
+              <button type="button" data-box-mat="Memory Foam" class="mat-pill px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Memory Foam</button>
+              <button type="button" data-box-mat="Micro Fiber" class="mat-pill px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Micro Fiber</button>
+            </div>
+
+            <!-- Model Search & Select -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-5">
+                <label for="box-model-search" class="block text-xs font-semibold text-slate-700 mb-1">Filter Model</label>
+                <div class="relative">
+                  <input type="text" id="box-model-search" placeholder="Search code or name..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none"></i>
+                </div>
+              </div>
+              <div class="sm:col-span-7">
+                <label for="box-model-select" class="block text-xs font-semibold text-slate-700 mb-1">Product Model in Box</label>
+                <select id="box-model-select" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+              </div>
+            </div>
+
+            <!-- Selected Model & Standard Box Qty Strip (Editable) -->
+            <div id="box-model-info" class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="box-info-code" class="font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">HT101L</span>
+                <span id="box-info-ar" class="font-semibold text-slate-800" dir="rtl"></span>
+                <span id="box-info-en" class="text-slate-500"></span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-semibold text-slate-500">Std Box Qty:</span>
+                <input type="number" id="box-std-qty-inline" min="1" max="10000" placeholder="Empty" class="w-20 px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono font-bold text-center focus:outline-none focus:ring-2 focus:ring-blue-500" title="Standard number of pieces per box for this model (editable)">
+                <button type="button" id="btn-save-std-box-qty" class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold transition">Save Std</button>
+              </div>
+            </div>
+
+            <!-- Box QC Grade -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Box Grade (Packed by Model &amp; Grade)</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-box-grade="G1" class="box-grade-btn px-3 py-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold transition flex flex-col items-center gap-0.5">
+                  <span>First Grade (G1)</span>
+                  <span class="text-[10px] opacity-80">درجة أولى</span>
+                </button>
+                <button type="button" data-box-grade="G2" class="box-grade-btn px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-amber-50 text-xs font-bold transition flex flex-col items-center gap-0.5">
+                  <span>Second Grade (G2)</span>
+                  <span class="text-[10px] opacity-80">درجة ثانية</span>
+                </button>
+                <button type="button" data-box-grade="SC" class="box-grade-btn px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-rose-50 text-xs font-bold transition flex flex-col items-center gap-0.5">
+                  <span>Scrap (SC)</span>
+                  <span class="text-[10px] opacity-80">هالك</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Date, Production Number, Pieces Inside Box -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="box-pack-date" class="block text-xs font-semibold text-slate-700 mb-1">Packing Date</label>
+                <input type="date" id="box-pack-date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label for="box-prod-num-select" class="block text-xs font-semibold text-slate-700 mb-1">Production Number</label>
+                <select id="box-prod-num-select" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="">No Production Number</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="box-pieces-qty" class="block text-xs font-semibold text-slate-700 mb-1">Pieces Inside Box *</label>
+                <input type="number" id="box-pieces-qty" min="1" max="10000" placeholder="Enter qty" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label for="box-count" class="block text-xs font-semibold text-slate-700 mb-1">Number of Boxes</label>
+                <input type="number" id="box-count" min="1" max="100" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label for="box-label-size" class="block text-xs font-semibold text-slate-700 mb-1">Box Label Size</label>
+                <select id="box-label-size" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="100x60" selected>100 × 60 mm (Carton)</option>
+                  <option value="100x75">100 × 75 mm (Large)</option>
+                  <option value="70x40">70 × 40 mm (Small Box)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Notes Printed on Box Barcode -->
+            <div>
+              <label for="box-notes" class="block text-xs font-semibold text-slate-700 mb-1">Notes on Box Barcode (Optional)</label>
+              <input type="text" id="box-notes" placeholder="e.g. Partial box, Export order #12, Keep dry..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" id="btn-generate-boxes" class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center justify-center gap-2 shadow-xs">
+                <i data-lucide="package-plus" class="w-4 h-4"></i>
+                <span>Generate Box Label(s)</span>
+              </button>
+              <button type="button" id="btn-print-box-batch" disabled class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                <span>Print Batch</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: Generated Box Labels Preview & Packing History -->
+        <div class="xl:col-span-7 space-y-5">
+          <!-- Preview Queue -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Generated Box Label Queue (<span id="box-queue-count">0</span>)</h3>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-print-all-box-queue" disabled class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+                  <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                  <span>Print All Labels</span>
+                </button>
+                <button type="button" id="btn-clear-box-queue" class="text-[11px] font-medium text-slate-500 hover:text-rose-600 transition">Clear preview</button>
+              </div>
+            </div>
+            <div id="box-preview-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Box Packing Log -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Packed Boxes Log (<span id="boxes-total-count">0</span>)</h3>
+              <input type="text" id="boxes-search" placeholder="Search box barcode, model, prod #..." class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs">
+            </div>
+            <div id="bulk-bar-boxes" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-blue-800"><span data-bulk-count="boxes">0</span> box(es) selected</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-bulk-print-boxes" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Print Selected</button>
+                <button type="button" data-bulk-clear="boxes" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
+                <button type="button" data-bulk-delete="boxes" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th class="w-9 px-3 py-2.5"><input type="checkbox" id="chk-select-all-boxes" data-select-all="boxes" title="Select all visible" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"></th>
+                    <th class="px-3 py-2.5 font-semibold">Box Barcode</th>
+                    <th class="px-3 py-2.5 font-semibold">Model</th>
+                    <th class="px-3 py-2.5 font-semibold">Grade</th>
+                    <th class="px-3 py-2.5 font-semibold">Qty</th>
+                    <th class="px-3 py-2.5 font-semibold">Prod #</th>
+                    <th class="px-3 py-2.5 font-semibold">Date &amp; Notes</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="boxes-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 7: PRINTABLE CONTROL SHEET ==================== -->
     <section id="pane-control-sheet" class="tab-pane hidden space-y-5">
       <!-- Control Sheet Builder Controls (Hidden when printing) -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4 no-print">
@@ -900,6 +1133,10 @@
         <div>
           <label for="model-ar-input" class="block text-xs font-semibold text-slate-700 mb-1">Arabic Name</label>
           <input type="text" id="model-ar-input" dir="rtl" placeholder="مثال: مسند قطنية" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+        </div>
+        <div>
+          <label for="model-std-box-input" class="block text-xs font-semibold text-slate-700 mb-1">Standard Pieces per Box (Optional)</label>
+          <input type="number" id="model-std-box-input" min="1" max="10000" placeholder="Leave empty if not set yet" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono">
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" id="btn-cancel-model-modal" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>

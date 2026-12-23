@@ -58,7 +58,8 @@ def init_db() -> None:
             code TEXT PRIMARY KEY,
             material TEXT NOT NULL,
             name_en TEXT NOT NULL,
-            name_ar TEXT NOT NULL DEFAULT ''
+            name_ar TEXT NOT NULL DEFAULT '',
+            std_box_qty INTEGER
         );
 
         CREATE TABLE IF NOT EXISTS barcode_sequences (
@@ -118,14 +119,33 @@ def init_db() -> None:
             created_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS box_labels (
+            box_barcode TEXT PRIMARY KEY,
+            model_code TEXT NOT NULL,
+            material TEXT NOT NULL,
+            name_en TEXT NOT NULL,
+            name_ar TEXT NOT NULL DEFAULT '',
+            grade TEXT NOT NULL,
+            pack_date TEXT NOT NULL,
+            production_number TEXT NOT NULL DEFAULT '',
+            pieces_qty INTEGER NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            packer TEXT NOT NULL DEFAULT '',
+            seq INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS ix_pieces_qc_date ON piece_barcodes(qc_date);
         CREATE INDEX IF NOT EXISTS ix_pieces_prod_date ON piece_barcodes(prod_date);
         CREATE INDEX IF NOT EXISTS ix_pieces_model ON piece_barcodes(model_code);
         CREATE INDEX IF NOT EXISTS ix_pieces_status ON piece_barcodes(status);
+        CREATE INDEX IF NOT EXISTS ix_boxes_pack_date ON box_labels(pack_date);
+        CREATE INDEX IF NOT EXISTS ix_boxes_prod_num ON box_labels(production_number);
         """
     )
 
     # Safe migrations for pre-existing databases
+    _ensure_column(cur, "product_models", "std_box_qty", "INTEGER")
     _ensure_column(cur, "piece_barcodes", "production_number", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "piece_barcodes", "raw_materials_json", "TEXT NOT NULL DEFAULT '[]'")
     _ensure_column(cur, "production_batches", "is_archived", "INTEGER NOT NULL DEFAULT 0")
@@ -166,11 +186,32 @@ def init_db() -> None:
 
 
 def _row_to_model(r: sqlite3.Row) -> Dict[str, Any]:
+    keys = r.keys()
+    raw_qty = r["std_box_qty"] if "std_box_qty" in keys else None
     return {
         "code": r["code"],
         "material": r["material"],
         "nameEn": r["name_en"],
         "nameAr": r["name_ar"],
+        "stdBoxQty": int(raw_qty) if raw_qty is not None else None,
+    }
+
+
+def _row_to_box_label(r: sqlite3.Row) -> Dict[str, Any]:
+    return {
+        "boxBarcode": r["box_barcode"],
+        "modelCode": r["model_code"],
+        "material": r["material"],
+        "nameEn": r["name_en"],
+        "nameAr": r["name_ar"],
+        "grade": r["grade"],
+        "packDate": r["pack_date"],
+        "productionNumber": r["production_number"],
+        "piecesQty": int(r["pieces_qty"]),
+        "notes": r["notes"],
+        "packer": r["packer"],
+        "seq": int(r["seq"]),
+        "createdAt": r["created_at"],
     }
 
 
@@ -245,19 +286,26 @@ def get_model(code: str) -> Optional[Dict[str, Any]]:
     return _row_to_model(row) if row else None
 
 
-def upsert_model(code: str, material: str, name_en: str, name_ar: str) -> Dict[str, Any]:
+def upsert_model(
+    code: str,
+    material: str,
+    name_en: str,
+    name_ar: str,
+    std_box_qty: Optional[int] = None,
+) -> Dict[str, Any]:
     clean_code = re.sub(r"[^A-Z0-9]", "", code.strip().upper())
     conn = get_conn()
     conn.execute(
         """
-        INSERT INTO product_models (code, material, name_en, name_ar)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO product_models (code, material, name_en, name_ar, std_box_qty)
+        VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(code) DO UPDATE SET
             material = excluded.material,
             name_en = excluded.name_en,
-            name_ar = excluded.name_ar
+            name_ar = excluded.name_ar,
+            std_box_qty = excluded.std_box_qty
         """,
-        (clean_code, material, name_en.strip(), name_ar.strip()),
+        (clean_code, material, name_en.strip(), name_ar.strip(), std_box_qty),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM product_models WHERE code = ?", (clean_code,)).fetchone()
@@ -1111,6 +1159,112 @@ def get_daily_report(
     }
 
 
+# =====================================================================
+# WAREHOUSE BOX PACKING LABELS
+# =====================================================================
+def generate_box_labels(
+    model_code: str,
+    pack_date: str,
+    grade: str,
+    pieces_qty: int,
+    box_count: int = 1,
+    production_number: str = "",
+    notes: str = "",
+    packer: str = "QC Inspector 1",
+) -> List[Dict[str, Any]]:
+    model = get_model(model_code)
+    if not model:
+        raise ValueError(f"Model {model_code} not found")
+
+    mmyydd = iso_to_mmyydd(pack_date)
+    seq_key = f"BOX_{model['code']}_{mmyydd}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    clean_pn = _clean_code(production_number)
+
+    conn = get_conn()
+    cur = conn.cursor()
+    row = cur.execute("SELECT last_seq FROM barcode_sequences WHERE seq_key = ?", (seq_key,)).fetchone()
+    last_seq = int(row["last_seq"]) if row else 0
+
+    created: List[Dict[str, Any]] = []
+    for _ in range(box_count):
+        last_seq += 1
+        box_barcode = f"BOX-{model['code']}-{mmyydd}-{grade}-{last_seq:04d}"
+        cur.execute(
+            """
+            INSERT INTO box_labels (
+                box_barcode, model_code, material, name_en, name_ar,
+                grade, pack_date, production_number, pieces_qty,
+                notes, packer, seq, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                box_barcode,
+                model["code"],
+                model["material"],
+                model["nameEn"],
+                model["nameAr"],
+                grade,
+                pack_date,
+                clean_pn,
+                int(pieces_qty),
+                (notes or "").strip(),
+                (packer or "").strip(),
+                last_seq,
+                now_iso,
+            ),
+        )
+        created.append(
+            {
+                "boxBarcode": box_barcode,
+                "modelCode": model["code"],
+                "material": model["material"],
+                "nameEn": model["nameEn"],
+                "nameAr": model["nameAr"],
+                "grade": grade,
+                "packDate": pack_date,
+                "productionNumber": clean_pn,
+                "piecesQty": int(pieces_qty),
+                "notes": (notes or "").strip(),
+                "packer": (packer or "").strip(),
+                "seq": last_seq,
+                "createdAt": now_iso,
+            }
+        )
+
+    cur.execute(
+        """
+        INSERT INTO barcode_sequences (seq_key, last_seq)
+        VALUES (?, ?)
+        ON CONFLICT(seq_key) DO UPDATE SET last_seq = excluded.last_seq
+        """,
+        (seq_key, last_seq),
+    )
+    conn.commit()
+    conn.close()
+    return created
+
+
+def list_box_labels(limit: int = 500) -> List[Dict[str, Any]]:
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT * FROM box_labels ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    conn.close()
+    return [_row_to_box_label(r) for r in rows]
+
+
+def delete_box_label(box_barcode: str) -> bool:
+    conn = get_conn()
+    cur = conn.execute("DELETE FROM box_labels WHERE box_barcode = ?", (box_barcode.strip().upper(),))
+    conn.commit()
+    deleted = cur.rowcount > 0
+    conn.close()
+    return deleted
+
+
 def export_backup() -> Dict[str, Any]:
     conn = get_conn()
     seqs = {
@@ -1124,6 +1278,7 @@ def export_backup() -> Dict[str, Any]:
         "sequences": seqs,
         "rawMaterials": list_raw_materials(),
         "batches": list_production_batches(),
+        "boxLabels": list_box_labels(limit=50000),
     }
 
 
@@ -1141,8 +1296,8 @@ def import_backup(
     cur.execute("DELETE FROM product_models")
     for m in models:
         cur.execute(
-            "INSERT OR REPLACE INTO product_models (code, material, name_en, name_ar) VALUES (?, ?, ?, ?)",
-            (m["code"].upper(), m["material"], m["nameEn"], m.get("nameAr", "")),
+            "INSERT OR REPLACE INTO product_models (code, material, name_en, name_ar, std_box_qty) VALUES (?, ?, ?, ?, ?)",
+            (m["code"].upper(), m["material"], m["nameEn"], m.get("nameAr", ""), m.get("stdBoxQty")),
         )
     for k, v in sequences.items():
         cur.execute("INSERT OR REPLACE INTO barcode_sequences (seq_key, last_seq) VALUES (?, ?)", (k, int(v)))

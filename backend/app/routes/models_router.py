@@ -16,12 +16,12 @@ def api_list_models():
 def api_create_model(payload: ProductModelCreate):
     if get_model(payload.code):
         raise HTTPException(status_code=409, detail=f"Model {payload.code.upper()} already exists")
-    return upsert_model(payload.code, payload.material, payload.nameEn, payload.nameAr)
+    return upsert_model(payload.code, payload.material, payload.nameEn, payload.nameAr, payload.stdBoxQty)
 
 
 @router.put("/{code}", response_model=ProductModelBase)
 def api_update_model(code: str, payload: ProductModelUpdate):
-    return upsert_model(code, payload.material, payload.nameEn, payload.nameAr)
+    return upsert_model(code, payload.material, payload.nameEn, payload.nameAr, payload.stdBoxQty)
 
 
 @router.delete("/{code}")
