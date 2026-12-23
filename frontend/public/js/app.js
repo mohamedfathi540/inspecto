@@ -252,7 +252,9 @@
         batches: [],
         boxLabels: [],
         activeProductionNumber: '',
-        inspectorName: 'QC Inspector 1',
+        inspectorName: (window.InspectoAuth && window.InspectoAuth.getUser())
+          ? (window.InspectoAuth.getUser().full_name || window.InspectoAuth.getUser().username || '')
+          : '',
         soundOn: true
       };
 
