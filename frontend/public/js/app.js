@@ -4958,15 +4958,25 @@
           inspModal.classList.remove('hidden');
         });
         document.getElementById('btn-close-inspector-modal').addEventListener('click', () => inspModal.classList.add('hidden'));
-        document.getElementById('btn-save-inspector').addEventListener('click', () => {
+        document.getElementById('btn-save-inspector').addEventListener('click', async () => {
           const name = document.getElementById('inspector-name-input').value.trim();
-          if (name) {
+          if (!name) return;
+          if (backendOnline && window.InspectoAPI && window.InspectoAuth && window.InspectoAuth.isAuthenticated()) {
+            try {
+              const updated = await window.InspectoAPI.updateProfile(name);
+              window.InspectoAuth.setUser(updated);
+              state.inspectorName = updated.full_name;
+            } catch (err) {
+              showToast((err && err.message) || 'Failed to save name', 'error');
+              return;
+            }
+          } else {
             state.inspectorName = name;
-            saveState();
-            renderAll();
-            inspModal.classList.add('hidden');
-            showToast('Active inspector set to ' + name, 'success');
           }
+          saveState();
+          renderAll();
+          inspModal.classList.add('hidden');
+          showToast('Saved display name: ' + state.inspectorName, 'success');
         });
 
         document.getElementById('btn-export-json').addEventListener('click', () => {

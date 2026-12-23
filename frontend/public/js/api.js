@@ -111,6 +111,8 @@
     login: (username, password) =>
       request('/v1/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
     me: () => request('/v1/auth/me'),
+    updateProfile: (full_name) =>
+      request('/v1/auth/me', { method: 'PATCH', body: JSON.stringify({ full_name }) }),
     changePassword: (current_password, new_password) =>
       request('/v1/auth/change-password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
 
