@@ -245,7 +245,7 @@ inspecto/
 ├── frontend/
 │   ├── public/
 │   │   ├── index.html                   # Main Inspecto QC workspace & modals
-│   │   ├── favicon.svg                  # Brand vector favicon
+│   │   ├── favicon.jpg                  # Custom "I" Viewfinder brand logo & favicon
 │   │   ├── css/
 │   │   │   └── styles.css               # Dark mode, RTL Arabic support, thermal & A4 print styles
 │   │   └── js/
