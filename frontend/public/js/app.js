@@ -1159,12 +1159,18 @@
         const sc = todayScanned.filter(p => p.grade === 'SC').length;
         const total = todayScanned.length;
         const yieldPct = total > 0 ? Math.round((g1 / total) * 100) : 0;
+        const g2Pct = total > 0 ? Math.round((g2 / total) * 100) : 0;
+        const scPct = total > 0 ? Math.round((sc / total) * 100) : 0;
 
         document.getElementById('kpi-today-total').textContent = total;
         document.getElementById('kpi-today-g1').textContent = g1;
         document.getElementById('kpi-today-yield').textContent = yieldPct + '%';
         document.getElementById('kpi-today-g2').textContent = g2;
+        const g2PctEl = document.getElementById('kpi-today-g2-pct');
+        if (g2PctEl) g2PctEl.textContent = g2Pct + '%';
         document.getElementById('kpi-today-sc').textContent = sc;
+        const scPctEl = document.getElementById('kpi-today-sc-pct');
+        if (scPctEl) scPctEl.textContent = scPct + '%';
         document.getElementById('kpi-today-pending').textContent = pending;
 
         const tbody = document.getElementById('recent-scans-tbody');
@@ -2434,6 +2440,12 @@
         document.getElementById('bd-kpi-g2').textContent = s.g2;
         document.getElementById('bd-kpi-sc').textContent = s.sc;
         document.getElementById('bd-kpi-yield').textContent = s.yieldPct + '%';
+        const bdG1Pct = document.getElementById('bd-kpi-g1-pct');
+        const bdG2Pct = document.getElementById('bd-kpi-g2-pct');
+        const bdScPct = document.getElementById('bd-kpi-sc-pct');
+        if (bdG1Pct) bdG1Pct.textContent = (s.total > 0 ? Math.round((s.g1 / s.total) * 100) : 0) + '%';
+        if (bdG2Pct) bdG2Pct.textContent = (s.total > 0 ? Math.round((s.g2 / s.total) * 100) : 0) + '%';
+        if (bdScPct) bdScPct.textContent = (s.total > 0 ? Math.round((s.sc / s.total) * 100) : 0) + '%';
 
         document.getElementById('bd-notes').textContent = b.notes || 'No notes recorded for this production order.';
         const datesParts = [];
