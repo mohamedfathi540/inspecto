@@ -107,7 +107,7 @@ body {
     html.dark .text-slate-700 { color: #cbd5e1 !important; }
     html.dark .text-slate-600 { color: #94a3b8 !important; }
     html.dark .text-slate-500 { color: #94a3b8 !important; }
-    html.dark .text-slate-400 { color: #64748b !important; }
+    html.dark .text-slate-400 { color: #8496ae !important; }
 
     html.dark input:not([type="checkbox"]):not([type="range"]),
     html.dark select,
@@ -115,6 +115,34 @@ body {
       background-color: #0f172a !important;
       color: #f1f5f9 !important;
       border-color: #334155 !important;
+    }
+
+    html.dark input::placeholder,
+    html.dark textarea::placeholder {
+      color: #64748b !important;
+    }
+
+    html.dark #lang-select {
+      background-color: transparent !important;
+      border-color: transparent !important;
+      color: #e2e8f0 !important;
+    }
+    html.dark #lang-select option {
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
+
+    html.dark .bg-slate-900\/50 {
+      background-color: rgba(2, 6, 23, 0.72) !important;
+    }
+
+    html.dark [id^="bulk-bar-"] button.bg-white {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+      color: #e2e8f0 !important;
+    }
+    html.dark [id^="bulk-bar-"] button.bg-white:hover {
+      background-color: #334155 !important;
     }
 
     html.dark .hover\:bg-slate-50:hover,
@@ -131,6 +159,20 @@ body {
     }
 
     html.dark .hover\:text-slate-900:hover {
+      color: #f8fafc !important;
+    }
+
+    html.dark .hover\:text-blue-600:hover {
+      color: #93c5fd !important;
+    }
+
+    html.dark .hover\:text-rose-600:hover {
+      color: #fda4af !important;
+    }
+
+    html.dark .tab-btn:not(.active):hover,
+    html.dark .mode-btn:not(.active):hover {
+      background-color: #1e293b !important;
       color: #f8fafc !important;
     }
 
@@ -194,12 +236,14 @@ body {
     html.dark .border-amber-200\/80 {
       border-color: rgba(251, 191, 36, 0.35) !important;
     }
-    html.dark .hover\:bg-amber-50:hover {
-      background-color: rgba(245, 158, 11, 0.24) !important;
+    html.dark .hover\:bg-amber-50:hover,
+    html.dark .hover\:bg-amber-100:hover {
+      background-color: rgba(245, 158, 11, 0.28) !important;
     }
     html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-amber-800, html.dark .text-amber-900 { color: #fcd34d !important; }
 
-    html.dark .bg-rose-50 {
+    html.dark .bg-rose-50,
+    html.dark .bg-rose-50\/70 {
       background-color: rgba(244, 63, 94, 0.16) !important;
       border-color: rgba(251, 113, 133, 0.35) !important;
     }
