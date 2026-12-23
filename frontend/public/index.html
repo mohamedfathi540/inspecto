@@ -389,7 +389,8 @@
             </div>
             <div id="bulk-bar-recentScans" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="font-semibold text-blue-800"><span data-bulk-count="recentScans">0</span> selected</span>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-bulk-defect-recentScans" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Set Defect Reason</button>
                 <button type="button" data-bulk-clear="recentScans" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
                 <button type="button" data-bulk-delete="recentScans" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
               </div>
@@ -467,6 +468,7 @@
         <div id="bulk-bar-registry" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-semibold text-blue-800"><span data-bulk-count="registry">0</span> selected</span>
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-bulk-defect-registry" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Set Defect Reason</button>
             <button type="button" id="btn-bulk-print-registry" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Print Selected</button>
             <button type="button" id="btn-bulk-scan-registry" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Scan Selected</button>
             <button type="button" data-bulk-clear="registry" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
@@ -1028,6 +1030,47 @@
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
           <button type="button" id="btn-cancel-batch-modal" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
           <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Save Batch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Post-Scan Defect Reason Modal (G2 / SC) -->
+  <div id="defect-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="defect-modal-title" class="text-sm font-bold text-slate-900">Set Defect Reason (G2 / Scrap)</h3>
+        <button type="button" id="btn-close-defect-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="defect-modal-form" class="p-5 space-y-3.5">
+        <div id="defect-modal-target" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-800"></div>
+        <div>
+          <label for="defect-modal-select" class="block text-xs font-semibold text-slate-700 mb-1">Select Reason (Why G2 / Scrap?)</label>
+          <select id="defect-modal-select" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">— Choose a standard reason —</option>
+            <option value="Air Bubbles / Void">Air Bubbles / Void (فقاعات هواء)</option>
+            <option value="Surface Tear / Cut">Surface Tear / Cut (قطع سطحي)</option>
+            <option value="Incomplete Mold Fill">Incomplete Mold Fill (نقص حقن)</option>
+            <option value="Density / Hardness Off">Density / Hardness Off (كثافة غير مطابقة)</option>
+            <option value="Discoloration / Stain">Discoloration / Stain (تغير لون / بقع)</option>
+            <option value="Mold Flash / Seam">Mold Flash / Seam (زوائد اسطمبة)</option>
+            <option value="Dimension Out-of-Spec">Dimension Out-of-Spec (مقاس غير مطابق)</option>
+            <option value="__CUSTOM__">Custom Reason (Type below)</option>
+          </select>
+        </div>
+        <div>
+          <label for="defect-modal-custom" class="block text-xs font-semibold text-slate-700 mb-1">Or Type Custom Reason</label>
+          <input type="text" id="defect-modal-custom" placeholder="Type why this piece is G2 or Scrap..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label for="defect-modal-notes" class="block text-xs font-semibold text-slate-700 mb-1">Inspector Note (Optional)</label>
+          <input type="text" id="defect-modal-notes" placeholder="e.g. Mold #4 left corner, shift B" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-defect-modal" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">Save Reason</button>
         </div>
       </form>
     </div>

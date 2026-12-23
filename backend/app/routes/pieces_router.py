@@ -12,11 +12,13 @@ from ..database import (
     lookup_piece,
     scan_piece,
     undo_last_scanned,
+    update_piece_defect,
 )
 from ..schemas.qc_schemas import (
     CommandScanRequest,
     CommandScanResponse,
     GenerateBatchRequest,
+    PieceDefectUpdate,
     PieceRecord,
     ScanPieceRequest,
     ScanResultResponse,
@@ -102,6 +104,18 @@ def api_lookup_piece(barcode: str):
     if not piece:
         raise HTTPException(status_code=404, detail=f"Piece {barcode} not found")
     return piece
+
+
+@router.put("/{barcode}/defect", response_model=PieceRecord)
+def api_update_piece_defect(barcode: str, payload: PieceDefectUpdate):
+    updated = update_piece_defect(
+        barcode,
+        defect_reason=payload.defectReason,
+        notes=payload.notes,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Piece {barcode} not found")
+    return updated
 
 
 @router.delete("/{barcode}")

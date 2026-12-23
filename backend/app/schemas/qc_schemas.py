@@ -106,6 +106,11 @@ class ScanPieceRequest(BaseModel):
     productionNumber: Optional[str] = Field(None, max_length=64)
 
 
+class PieceDefectUpdate(BaseModel):
+    defectReason: str = Field("", max_length=160)
+    notes: str = Field("", max_length=400)
+
+
 class PieceRecord(BaseModel):
     barcode: str
     modelCode: str

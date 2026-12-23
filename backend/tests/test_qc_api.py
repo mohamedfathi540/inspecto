@@ -50,12 +50,21 @@ def test_full_qc_workflow():
         assert dup.status_code == 200
         assert dup.json()["outcome"] == "duplicate"
 
-        # 4. Scan scrap piece & lookup traceability
+        # 4. Scan scrap piece & update defect reason after scanning
         client.post("/api/pieces/scan", json={"barcode": "HT101L-122622-SC-0003"})
+        upd = client.put("/api/pieces/HT101L-122622-SC-0003/defect", json={
+            "defectReason": "Torn corner on demold",
+            "notes": "Mold #3",
+        })
+        assert upd.status_code == 200
+        assert upd.json()["defectReason"] == "Torn corner on demold"
+        assert upd.json()["notes"] == "Mold #3"
+
         lk = client.get("/api/pieces/lookup/HT101L-122622-SC-0003")
         assert lk.status_code == 200
         assert lk.json()["prodDate"] == "2026-12-22"
         assert lk.json()["grade"] == "SC"
+        assert lk.json()["defectReason"] == "Torn corner on demold"
 
         # 5. Direct scan of unseen MMYYDD barcode auto-registers with decoded prodDate
         auto = client.post("/api/pieces/scan", json={"barcode": "HT207-032615-G2-0009"})

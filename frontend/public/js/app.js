@@ -1113,6 +1113,21 @@
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">QC Inspect Date</span><strong class="text-slate-900 font-mono">' + (piece.qcDate ? escapeHtml(piece.qcDate + (piece.qcTime ? ' ' + piece.qcTime : '')) : 'Not scanned yet') + '</strong></div>' +
           '</div>' +
           (piece.defectReason ? '<div class="mt-2 pt-2 border-t border-slate-200/70 text-[11px]"><strong>Defect:</strong> ' + escapeHtml(piece.defectReason) + (piece.notes ? ' — ' + escapeHtml(piece.notes) : '') + '</div>' : '');
+        if (piece.grade === 'G2' || piece.grade === 'SC') {
+          const defActionRow = document.createElement('div');
+          defActionRow.className = 'mt-2 flex items-center justify-between gap-2';
+          const hint = document.createElement('span');
+          hint.className = 'text-[11px] font-medium text-slate-600';
+          hint.textContent = piece.defectReason ? 'Defect reason recorded.' : 'No defect reason added yet for this ' + piece.grade + ' piece.';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.editDefect = piece.barcode;
+          btn.className = 'px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold transition shrink-0';
+          btn.textContent = piece.defectReason ? 'Edit Defect Reason' : '+ Add Defect Reason';
+          defActionRow.appendChild(hint);
+          defActionRow.appendChild(btn);
+          box.appendChild(defActionRow);
+        }
         box.appendChild(buildRawMaterialsSectionNode(piece));
       }
 
@@ -1151,9 +1166,15 @@
               '<button type="button" data-trace-bc="' + escapeHtml(p.barcode) + '" class="hover:text-blue-600 underline decoration-dotted">' + escapeHtml(p.barcode) + '</button>' +
             '</td>' +
             '<td class="px-3 py-2.5"><div class="font-semibold text-slate-800">' + escapeHtml(p.modelCode) + '</div><div class="text-[11px] text-slate-500 truncate max-w-[160px]">' + escapeHtml(p.nameEn) + '</div></td>' +
-            '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass + '">' + g.code + ' • ' + g.label + '</span></td>' +
+            '<td class="px-3 py-2.5 whitespace-nowrap">' +
+              '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass + '">' + g.code + ' • ' + g.label + '</span>' +
+              ((p.grade === 'G2' || p.grade === 'SC') && p.defectReason ? '<div class="text-[10px] text-slate-500 mt-0.5 truncate max-w-[140px]" title="' + escapeHtml(p.defectReason) + '">' + escapeHtml(p.defectReason) + '</div>' : '') +
+            '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-600"><div>P: ' + escapeHtml(p.prodDate) + '</div><div>Q: ' + escapeHtml(p.qcDate || '—') + '</div></td>' +
-            '<td class="px-3 py-2.5 text-right whitespace-nowrap">' +
+            '<td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">' +
+              ((p.grade === 'G2' || p.grade === 'SC')
+                ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2 py-0.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold" title="Select or type defect reason">' + (p.defectReason ? 'Edit Reason' : '+ Reason') + '</button>'
+                : '') +
               '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="text-slate-400 hover:text-rose-600 p-1 rounded" title="Delete scan record"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
             '</td>' +
           '</tr>';
@@ -1215,7 +1236,9 @@
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of Production</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + escapeHtml(p.prodDate) + '</p><p class="text-slate-500 mt-0.5">Piece #' + String(p.seq).padStart(4, '0') + '</p></div>' +
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of QC Inspect</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + (p.qcDate ? escapeHtml(p.qcDate) : 'Not Scanned Yet') + '</p><p class="text-slate-500 mt-0.5">' + (p.qcTime ? 'Time: ' + escapeHtml(p.qcTime) + ' • ' : '') + escapeHtml(p.inspector || '—') + '</p></div>' +
               '</div>' +
-              (p.defectReason || p.notes ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-slate-200 p-3"><strong>Defect / Notes:</strong> ' + escapeHtml([p.defectReason, p.notes].filter(Boolean).join(' — ')) + '</div>' : '') +
+              (p.defectReason || p.notes
+                ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong>Defect / Notes:</strong> ' + escapeHtml([p.defectReason, p.notes].filter(Boolean).join(' — ')) + '</div>' + (found && (p.grade === 'G2' || p.grade === 'SC') ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Edit Reason</button>' : '') + '</div>'
+                : (found && (p.grade === 'G2' || p.grade === 'SC') ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-amber-200 p-3 flex flex-wrap items-center justify-between gap-2"><span>No defect reason recorded yet for this ' + escapeHtml(p.grade) + ' piece.</span><button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">+ Add Defect Reason</button></div>' : '')) +
             '</div>' +
             '<div class="lg:col-span-4">' +
               '<div class="barcode-label-card rounded-xl p-3.5 shadow-xs space-y-1.5">' +
@@ -1281,6 +1304,7 @@
             '<td class="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">' + (p.qcDate ? escapeHtml(p.qcDate) : '<span class="text-slate-400">Pending</span>') + '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold ' + (p.status === 'SCANNED' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + escapeHtml(p.status) + '</span></td>' +
             '<td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">' +
+              ((p.grade === 'G2' || p.grade === 'SC') ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold">' + (p.defectReason ? 'Reason' : '+ Reason') + '</button>' : '') +
               '<button type="button" data-print-one="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold">Print</button>' +
               (p.status !== 'SCANNED' ? '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold">Scan</button>' : '') +
               '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold">Delete</button>' +
@@ -2131,6 +2155,56 @@
         showToast(cleanPn ? ('Active Production Number set to ' + cleanPn) : 'Cleared active production number.', 'info');
       }
 
+      let pendingDefectBarcodes = [];
+
+      function openDefectModal(barcodes) {
+        const list = (Array.isArray(barcodes) ? barcodes : [barcodes]).filter(Boolean);
+        if (list.length === 0) return;
+        pendingDefectBarcodes = list;
+
+        const modal = document.getElementById('defect-modal');
+        const titleEl = document.getElementById('defect-modal-title');
+        const targetEl = document.getElementById('defect-modal-target');
+        const selEl = document.getElementById('defect-modal-select');
+        const customEl = document.getElementById('defect-modal-custom');
+        const notesEl = document.getElementById('defect-modal-notes');
+
+        if (list.length === 1) {
+          const p = state.pieces.find(x => x.barcode === list[0]);
+          const gLabel = p && GRADE_META[p.grade] ? (p.grade + ' • ' + GRADE_META[p.grade].label) : '';
+          titleEl.textContent = 'Set Defect Reason (' + (gLabel || 'G2 / Scrap') + ')';
+          targetEl.textContent = list[0] + (p ? ' — ' + p.modelCode + ' (' + (p.nameAr || p.nameEn) + ')' : '');
+
+          const existingReason = (p && p.defectReason) || '';
+          const matchingOpt = Array.from(selEl.options).find(o => o.value && o.value !== '__CUSTOM__' && o.value === existingReason);
+          if (matchingOpt) {
+            selEl.value = existingReason;
+            customEl.value = '';
+          } else if (existingReason) {
+            selEl.value = '__CUSTOM__';
+            customEl.value = existingReason;
+          } else {
+            selEl.value = '';
+            customEl.value = '';
+          }
+          notesEl.value = (p && p.notes) || '';
+        } else {
+          titleEl.textContent = 'Set Defect Reason for ' + list.length + ' Pieces';
+          targetEl.textContent = list.length + ' selected pieces (' + list.slice(0, 3).join(', ') + (list.length > 3 ? '…' : '') + ')';
+          selEl.value = '';
+          customEl.value = '';
+          notesEl.value = '';
+        }
+
+        modal.classList.remove('hidden');
+        setTimeout(() => customEl.focus(), 50);
+      }
+
+      function closeDefectModal() {
+        document.getElementById('defect-modal').classList.add('hidden');
+        pendingDefectBarcodes = [];
+      }
+
       function renderAll() {
         document.getElementById('nav-inspector-name').textContent = state.inspectorName;
         renderActiveBatchBar();
@@ -2717,6 +2791,85 @@
           closeConfirm();
         });
 
+        // Post-Scan Defect Reason Modal
+        document.getElementById('btn-close-defect-modal').addEventListener('click', closeDefectModal);
+        document.getElementById('btn-cancel-defect-modal').addEventListener('click', closeDefectModal);
+        document.getElementById('defect-modal-select').addEventListener('change', (e) => {
+          if (e.target.value && e.target.value !== '__CUSTOM__') {
+            document.getElementById('defect-modal-custom').value = '';
+          }
+        });
+        document.getElementById('defect-modal-custom').addEventListener('input', (e) => {
+          if (e.target.value.trim()) {
+            document.getElementById('defect-modal-select').value = '__CUSTOM__';
+          }
+        });
+        document.getElementById('defect-modal-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (pendingDefectBarcodes.length === 0) return;
+          const selVal = document.getElementById('defect-modal-select').value;
+          const customVal = document.getElementById('defect-modal-custom').value.trim();
+          const notesVal = document.getElementById('defect-modal-notes').value.trim();
+          const finalReason = customVal || (selVal && selVal !== '__CUSTOM__' ? selVal : '');
+
+          const targetCodes = pendingDefectBarcodes.slice();
+          const updates = [];
+          targetCodes.forEach(bc => {
+            const p = state.pieces.find(x => x.barcode === bc);
+            if (p) {
+              p.defectReason = finalReason;
+              p.notes = notesVal;
+              if (backendOnline && window.InspectoAPI) {
+                updates.push(window.InspectoAPI.updatePieceDefect(bc, finalReason, notesVal).catch(() => {}));
+              }
+            }
+          });
+          if (updates.length) await Promise.all(updates);
+          saveState();
+          closeDefectModal();
+          renderAll();
+          if (targetCodes.length === 1) {
+            const updatedPiece = state.pieces.find(x => x.barcode === targetCodes[0]);
+            if (updatedPiece) {
+              const lastBox = document.getElementById('last-scan-result');
+              if (lastBox && !lastBox.classList.contains('hidden')) {
+                renderLastScanBanner('recorded', updatedPiece);
+              }
+              if (ui.activeTab === 'lookup') renderLookupResult(updatedPiece.barcode);
+            }
+          }
+          showToast('Saved defect reason for ' + targetCodes.length + ' piece(s).', 'success');
+        });
+
+        const btnBulkDefectRecent = document.getElementById('btn-bulk-defect-recentScans');
+        if (btnBulkDefectRecent) {
+          btnBulkDefectRecent.addEventListener('click', () => {
+            const codes = Array.from(ui.selections.recentScans).filter(bc => {
+              const p = state.pieces.find(x => x.barcode === bc);
+              return p && (p.grade === 'G2' || p.grade === 'SC');
+            });
+            if (codes.length === 0) {
+              showToast('Select at least one G2 or Scrap (SC) piece to set a defect reason.', 'warning');
+              return;
+            }
+            openDefectModal(codes);
+          });
+        }
+        const btnBulkDefectReg = document.getElementById('btn-bulk-defect-registry');
+        if (btnBulkDefectReg) {
+          btnBulkDefectReg.addEventListener('click', () => {
+            const codes = Array.from(ui.selections.registry).filter(bc => {
+              const p = state.pieces.find(x => x.barcode === bc);
+              return p && (p.grade === 'G2' || p.grade === 'SC');
+            });
+            if (codes.length === 0) {
+              showToast('Select at least one G2 or Scrap (SC) piece to set a defect reason.', 'warning');
+              return;
+            }
+            openDefectModal(codes);
+          });
+        }
+
         // Bulk Selection Checkboxes (Select & Select All)
         document.addEventListener('change', (e) => {
           const allChk = e.target.closest('[data-select-all]');
@@ -2901,6 +3054,11 @@
                 showToast('Removed ' + ids.length + ' raw material(s).', 'info');
               });
             }
+            return;
+          }
+          const editDefect = e.target.closest('[data-edit-defect]');
+          if (editDefect) {
+            openDefectModal([editDefect.dataset.editDefect]);
             return;
           }
           const simBtn = e.target.closest('[data-sim-scan]');

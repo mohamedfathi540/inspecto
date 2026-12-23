@@ -768,6 +768,31 @@ def lookup_piece(raw_barcode: str) -> Optional[Dict[str, Any]]:
     return _row_to_piece(row) if row else None
 
 
+def update_piece_defect(
+    raw_barcode: str,
+    defect_reason: str = "",
+    notes: str = "",
+) -> Optional[Dict[str, Any]]:
+    code = raw_barcode.strip().upper()
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE piece_barcodes
+        SET defect_reason = ?, notes = ?
+        WHERE barcode = ?
+        """,
+        ((defect_reason or "").strip(), (notes or "").strip(), code),
+    )
+    if cur.rowcount == 0:
+        conn.close()
+        return None
+    conn.commit()
+    row = cur.execute("SELECT * FROM piece_barcodes WHERE barcode = ?", (code,)).fetchone()
+    conn.close()
+    return _row_to_piece(row) if row else None
+
+
 def execute_command_print(
     model_code: str,
     grade: str,
