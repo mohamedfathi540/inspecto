@@ -1,15 +1,21 @@
+from datetime import datetime
 from typing import List
 from fastapi import APIRouter, HTTPException, Query
 
 from ..database import (
+    CMD_PRINT_RE,
     clear_pieces,
     delete_piece,
+    execute_command_print,
     generate_batch,
     list_pieces,
     lookup_piece,
     scan_piece,
+    undo_last_scanned,
 )
 from ..schemas.qc_schemas import (
+    CommandScanRequest,
+    CommandScanResponse,
     GenerateBatchRequest,
     PieceRecord,
     ScanPieceRequest,
@@ -47,6 +53,41 @@ def api_scan_piece(payload: ScanPieceRequest):
         return {"outcome": outcome, "piece": piece}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/command-scan", response_model=CommandScanResponse)
+def api_command_scan(payload: CommandScanRequest):
+    cmd = payload.command.strip().upper()
+    if cmd == "CMD-UNDO":
+        piece = undo_last_scanned()
+        if not piece:
+            raise HTTPException(status_code=404, detail="No scanned piece to undo")
+        return {
+            "action": "undone",
+            "piece": piece,
+            "message": f"Undone {piece['barcode']}",
+        }
+
+    match = CMD_PRINT_RE.match(cmd)
+    if match:
+        model_code, grade = match.group(1), match.group(2)
+        prod_date = payload.prodDate or datetime.now().strftime("%Y-%m-%d")
+        try:
+            piece = execute_command_print(
+                model_code=model_code,
+                grade=grade,
+                prod_date=prod_date,
+                inspector=payload.inspector,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        return {
+            "action": "recorded_and_print",
+            "piece": piece,
+            "message": f"Recorded & queued print for {piece['barcode']}",
+        }
+
+    raise HTTPException(status_code=400, detail="Unknown command barcode")
 
 
 @router.get("/lookup/{barcode}", response_model=PieceRecord)

@@ -193,9 +193,33 @@
         genGrade: 'G1',
         scanMode: 'record',
         dbMaterial: 'ALL',
+        csMaterial: 'ALL',
+        csSelectedCodes: new Set(),
         reportAllDates: false,
         currentBatchBarcodes: []
       };
+
+      const CMD_PRINT_RE = /^CMD-([A-Z0-9]+)-(G1|G2|SC)$/;
+
+      function createCode128SVGNode(text, heightPx) {
+        const svgStr = generateCode128SVG(text, heightPx || 44);
+        if (!svgStr) return null;
+        const doc = new DOMParser().parseFromString(svgStr, 'image/svg+xml');
+        return doc.documentElement;
+      }
+
+      function speakFeedback(text) {
+        const chk = document.getElementById('chk-voice-readout');
+        if (!chk || !chk.checked) return;
+        try {
+          if (!('speechSynthesis' in window)) return;
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(String(text || ''));
+          utter.rate = 1.05;
+          utter.pitch = 1.0;
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
 
       let modelChart = null;
       let gradeChart = null;
@@ -265,6 +289,13 @@
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
             osc.start(now);
             osc.stop(now + 0.29);
+          } else if (type === 'UNDO') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(880, now);
+            osc.frequency.setValueAtTime(440, now + 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            osc.start(now);
+            osc.stop(now + 0.26);
           } else {
             osc.type = 'square';
             osc.frequency.setValueAtTime(240, now);
@@ -401,9 +432,132 @@
         showToast('Generated ' + qty + ' unique ' + GRADE_META[grade].label + ' barcode(s) for ' + model.code + '.', 'success');
       }
 
+      function handleCommandPrint(cmdCode, modelCode, grade) {
+        const prodDate = document.getElementById('gen-prod-date').value || getTodayISO();
+        const autoPrintEl = document.getElementById('chk-autoprint-cmd');
+        const autoPrint = autoPrintEl ? autoPrintEl.checked : true;
+        const gradeLabel = (GRADE_META[grade] && GRADE_META[grade].label) || grade;
+
+        const finishSuccess = (piece) => {
+          state.pieces = state.pieces.filter(p => p.barcode !== piece.barcode);
+          state.pieces.unshift(piece);
+          const seqKey = piece.modelCode + '_' + isoToYYMMDD(piece.prodDate);
+          state.sequences[seqKey] = Math.max(state.sequences[seqKey] || 0, piece.seq || 0);
+          saveState();
+          playBeep(piece.grade);
+          speakFeedback(piece.modelCode + ' ' + gradeLabel);
+          renderLastScanBanner('recorded', piece);
+          renderAll();
+          showToast('1-Scan Recorded: ' + piece.barcode + ' (' + gradeLabel + ')', 'success');
+          if (autoPrint) {
+            printLabels([piece.barcode]);
+          }
+        };
+
+        if (backendOnline && window.InspectoAPI) {
+          window.InspectoAPI.commandScan(cmdCode, prodDate, state.inspectorName)
+            .then(res => {
+              if (res && res.piece) {
+                finishSuccess(res.piece);
+              }
+            })
+            .catch(err => {
+              playBeep('error');
+              speakFeedback('Error');
+              renderLastScanBanner('invalid', { barcode: cmdCode, errorMsg: err && err.message });
+              showToast((err && err.message) || 'Command scan failed', 'error');
+            });
+          return;
+        }
+
+        // Offline local fallback: atomic generate + record
+        const model = findModel(modelCode);
+        if (!model) {
+          playBeep('error');
+          speakFeedback('Model not found');
+          renderLastScanBanner('invalid', { barcode: cmdCode, errorMsg: 'Model ' + modelCode + ' not found' });
+          showToast('Model ' + modelCode + ' not found in local DB', 'error');
+          return;
+        }
+        const yymmdd = isoToYYMMDD(prodDate);
+        const seqKey = model.code + '_' + yymmdd;
+        const nextSeq = (state.sequences[seqKey] || 0) + 1;
+        state.sequences[seqKey] = nextSeq;
+        const barcode = model.code + '-' + yymmdd + '-' + grade + '-' + String(nextSeq).padStart(4, '0');
+        const now = new Date();
+        const piece = {
+          barcode: barcode,
+          modelCode: model.code,
+          material: model.material,
+          nameEn: model.nameEn,
+          nameAr: model.nameAr,
+          grade: grade,
+          prodDate: prodDate,
+          qcDate: getTodayISO(),
+          qcTime: now.toTimeString().slice(0, 8),
+          status: 'SCANNED',
+          seq: nextSeq,
+          defectReason: '',
+          notes: '1-Scan Command Mode',
+          inspector: state.inspectorName,
+          createdAt: now.toISOString()
+        };
+        finishSuccess(piece);
+      }
+
+      function handleCommandUndo() {
+        const finishUndo = (piece) => {
+          state.pieces = state.pieces.filter(p => p.barcode !== piece.barcode);
+          ui.currentBatchBarcodes = ui.currentBatchBarcodes.filter(bc => bc !== piece.barcode);
+          saveState();
+          playBeep('UNDO');
+          speakFeedback('Undone ' + piece.modelCode);
+          renderLastScanBanner('undone', piece);
+          renderAll();
+          showToast('Undone ' + piece.barcode, 'warning');
+        };
+
+        if (backendOnline && window.InspectoAPI) {
+          window.InspectoAPI.commandScan('CMD-UNDO', null, state.inspectorName)
+            .then(res => {
+              if (res && res.piece) {
+                finishUndo(res.piece);
+              }
+            })
+            .catch(err => {
+              playBeep('error');
+              speakFeedback('Nothing to undo');
+              showToast((err && err.message) || 'No scanned piece to undo', 'warning');
+            });
+          return;
+        }
+
+        // Offline local fallback: remove latest SCANNED piece
+        const scannedPieces = state.pieces.filter(p => p.status === 'SCANNED');
+        if (scannedPieces.length === 0) {
+          playBeep('error');
+          speakFeedback('Nothing to undo');
+          showToast('No scanned piece to undo', 'warning');
+          return;
+        }
+        scannedPieces.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        finishUndo(scannedPieces[0]);
+      }
+
       function processScan(rawCode, forceMode) {
         const code = String(rawCode || '').trim().toUpperCase();
         if (!code) return;
+
+        // 1-Scan Command Barcode Protocol
+        if (code === 'CMD-UNDO') {
+          handleCommandUndo();
+          return;
+        }
+        const cmdMatch = code.match(CMD_PRINT_RE);
+        if (cmdMatch) {
+          handleCommandPrint(code, cmdMatch[1], cmdMatch[2]);
+          return;
+        }
 
         const mode = forceMode || ui.scanMode;
         let existing = state.pieces.find(p => p.barcode === code);
@@ -677,10 +831,55 @@
       function renderLastScanBanner(kind, piece) {
         const box = document.getElementById('last-scan-result');
         box.classList.remove('hidden');
+        if (kind === 'undone') {
+          const g = GRADE_META[piece.grade] || GRADE_META.G1;
+          box.className = 'rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-xs text-amber-900';
+          box.replaceChildren();
+
+          const topRow = document.createElement('div');
+          topRow.className = 'flex flex-wrap items-center justify-between gap-2 mb-1.5';
+
+          const left = document.createElement('div');
+          left.className = 'flex items-center gap-2';
+          const badge = document.createElement('span');
+          badge.className = 'px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold uppercase';
+          badge.textContent = 'UNDONE';
+          const bcSpan = document.createElement('span');
+          bcSpan.className = 'font-mono font-bold text-slate-900 text-sm line-through';
+          bcSpan.textContent = piece.barcode || '';
+          left.appendChild(badge);
+          left.appendChild(bcSpan);
+
+          const gradeSpan = document.createElement('span');
+          gradeSpan.className = 'px-2 py-0.5 rounded-md border text-[11px] font-bold ' + g.badgeClass;
+          gradeSpan.textContent = g.label + ' (' + g.code + ')';
+
+          topRow.appendChild(left);
+          topRow.appendChild(gradeSpan);
+
+          const detail = document.createElement('p');
+          detail.className = 'text-amber-800 font-medium';
+          detail.textContent = 'Removed last scanned record for ' + (piece.modelCode || '') + (piece.nameEn ? ' — ' + piece.nameEn : '') + '.';
+
+          box.appendChild(topRow);
+          box.appendChild(detail);
+          return;
+        }
         if (kind === 'invalid') {
           box.className = 'rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800';
-          box.innerHTML = '<div class="font-bold">Unrecognized Barcode: <span class="font-mono">' + escapeHtml(piece.barcode) + '</span></div>' +
-            '<p class="mt-1">Expected format: <span class="font-mono font-semibold">MODEL-YYMMDD-G1|G2|SC-SEQ</span> (e.g. HT101L-261222-G1-0001).</p>';
+          box.replaceChildren();
+          const title = document.createElement('div');
+          title.className = 'font-bold';
+          title.textContent = 'Unrecognized Barcode: ';
+          const mono = document.createElement('span');
+          mono.className = 'font-mono';
+          mono.textContent = piece.barcode || '';
+          title.appendChild(mono);
+          const hint = document.createElement('p');
+          hint.className = 'mt-1';
+          hint.textContent = piece.errorMsg || 'Expected format: MODEL-YYMMDD-G1|G2|SC-SEQ, CMD-MODEL-G1|G2|SC, or CMD-UNDO.';
+          box.appendChild(title);
+          box.appendChild(hint);
           return;
         }
         const g = GRADE_META[piece.grade] || GRADE_META.G1;
@@ -1105,6 +1304,241 @@
         showToast('Exported Excel spreadsheet report.', 'success');
       }
 
+      function initDefaultControlSheetSelection() {
+        if (ui.csSelectedCodes.size === 0 && state.models.length > 0) {
+          state.models.slice(0, 12).forEach(m => ui.csSelectedCodes.add(m.code));
+        }
+      }
+
+      function buildUndoBannerNode(positionLabel) {
+        const wrap = document.createElement('div');
+        wrap.className = 'cs-undo-banner flex flex-col sm:flex-row items-center justify-between gap-3';
+
+        const left = document.createElement('div');
+        left.className = 'text-center sm:text-left';
+        const title = document.createElement('div');
+        title.className = 'text-sm font-extrabold tracking-tight text-rose-800 flex items-center justify-center sm:justify-start gap-2';
+        title.textContent = 'UNDO LAST MISTAKE — إلغاء آخر قطعة';
+        const sub = document.createElement('p');
+        sub.className = 'text-[11px] font-medium text-rose-700 mt-0.5';
+        sub.textContent = 'Scan this red barcode to immediately delete the last recorded piece (' + positionLabel + ').';
+        left.appendChild(title);
+        left.appendChild(sub);
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-3 w-full sm:w-auto justify-center';
+
+        const svgWrap = document.createElement('div');
+        svgWrap.className = 'cs-undo-svg-wrap w-56 sm:w-64';
+        const svgNode = createCode128SVGNode('CMD-UNDO', 42);
+        if (svgNode) svgWrap.appendChild(svgNode);
+        const codeLbl = document.createElement('div');
+        codeLbl.className = 'text-center font-mono text-[11px] font-extrabold text-rose-900 mt-0.5';
+        codeLbl.textContent = 'CMD-UNDO';
+        svgWrap.appendChild(codeLbl);
+
+        const testBtn = document.createElement('button');
+        testBtn.type = 'button';
+        testBtn.className = 'no-print px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition shrink-0';
+        testBtn.textContent = 'Test Undo';
+        testBtn.addEventListener('click', () => processScan('CMD-UNDO'));
+
+        right.appendChild(svgWrap);
+        right.appendChild(testBtn);
+
+        wrap.appendChild(left);
+        wrap.appendChild(right);
+        return wrap;
+      }
+
+      function renderControlSheet() {
+        initDefaultControlSheetSelection();
+
+        const searchEl = document.getElementById('cs-search');
+        const pickerEl = document.getElementById('cs-model-picker');
+        const rowsEl = document.getElementById('cs-sheet-rows');
+        const countEl = document.getElementById('cs-selected-count');
+        const metaEl = document.getElementById('cs-sheet-meta');
+        const undoTopEl = document.getElementById('cs-undo-top');
+        const undoBottomEl = document.getElementById('cs-undo-bottom');
+        if (!pickerEl || !rowsEl) return;
+
+        const search = (searchEl ? searchEl.value : '').trim().toLowerCase();
+        const filtered = state.models.filter(m => {
+          if (ui.csMaterial !== 'ALL' && m.material !== ui.csMaterial) return false;
+          if (!search) return true;
+          return m.code.toLowerCase().includes(search) ||
+                 m.nameEn.toLowerCase().includes(search) ||
+                 (m.nameAr && m.nameAr.toLowerCase().includes(search));
+        });
+
+        // Picker Checkboxes
+        pickerEl.replaceChildren();
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'col-span-full py-4 text-center text-xs text-slate-500';
+          empty.textContent = 'No models match the current filter.';
+          pickerEl.appendChild(empty);
+        } else {
+          filtered.forEach(m => {
+            const label = document.createElement('label');
+            label.className = 'flex items-start gap-2 p-2 rounded-lg border border-slate-200 bg-white hover:bg-blue-50/50 cursor-pointer text-xs select-none';
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = ui.csSelectedCodes.has(m.code);
+            cb.className = 'mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500';
+            cb.addEventListener('change', () => {
+              if (cb.checked) ui.csSelectedCodes.add(m.code);
+              else ui.csSelectedCodes.delete(m.code);
+              renderControlSheet();
+            });
+
+            const txtWrap = document.createElement('div');
+            txtWrap.className = 'min-w-0';
+            const codeEl = document.createElement('div');
+            codeEl.className = 'font-mono font-bold text-slate-900 truncate';
+            codeEl.textContent = m.code;
+            const nameEl = document.createElement('div');
+            nameEl.className = 'text-[10px] text-slate-500 truncate';
+            nameEl.textContent = m.nameEn;
+            txtWrap.appendChild(codeEl);
+            txtWrap.appendChild(nameEl);
+
+            label.appendChild(cb);
+            label.appendChild(txtWrap);
+            pickerEl.appendChild(label);
+          });
+        }
+
+        const selectedModels = state.models.filter(m => ui.csSelectedCodes.has(m.code));
+        if (countEl) countEl.textContent = String(selectedModels.length);
+        if (metaEl) metaEl.textContent = selectedModels.length + ' Model(s) • ' + getTodayISO();
+
+        // Top & Bottom UNDO Banners
+        if (undoTopEl) {
+          undoTopEl.replaceChildren(buildUndoBannerNode('Top'));
+        }
+        if (undoBottomEl) {
+          undoBottomEl.replaceChildren(buildUndoBannerNode('Bottom'));
+        }
+
+        // Model Rows Grid
+        rowsEl.replaceChildren();
+        if (selectedModels.length === 0) {
+          const emptyMsg = document.createElement('div');
+          emptyMsg.className = 'rounded-xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500';
+          emptyMsg.textContent = 'Select at least one model above (or click "Select Top 12") to build your printable A4 Control Sheet.';
+          rowsEl.appendChild(emptyMsg);
+          return;
+        }
+
+        const grades = [
+          { code: 'G1', label: 'First Grade', ar: 'درجة أولى', cellCls: 'cs-barcode-cell-g1', headerCls: 'text-emerald-700' },
+          { code: 'G2', label: 'Second Grade', ar: 'درجة ثانية', cellCls: 'cs-barcode-cell-g2', headerCls: 'text-amber-700' },
+          { code: 'SC', label: 'Scrap', ar: 'هالك', cellCls: 'cs-barcode-cell-sc', headerCls: 'text-rose-700' }
+        ];
+
+        selectedModels.forEach(m => {
+          const row = document.createElement('div');
+          row.className = 'cs-model-row grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center p-3 rounded-xl border border-slate-200 bg-slate-50/50';
+
+          // Model Info Column
+          const infoCol = document.createElement('div');
+          infoCol.className = 'md:col-span-3 space-y-0.5';
+
+          const codeLine = document.createElement('div');
+          codeLine.className = 'flex items-center gap-1.5 flex-wrap';
+          const codeBadge = document.createElement('span');
+          codeBadge.className = 'font-mono text-sm font-extrabold text-slate-900';
+          codeBadge.textContent = m.code;
+          const matBadge = document.createElement('span');
+          matBadge.className = 'px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ' + (MAT_BADGE[m.material] || MAT_BADGE['Foam']);
+          matBadge.textContent = m.material;
+          codeLine.appendChild(codeBadge);
+          codeLine.appendChild(matBadge);
+
+          const enLine = document.createElement('div');
+          enLine.className = 'text-xs font-semibold text-slate-800 leading-snug';
+          enLine.textContent = m.nameEn;
+
+          infoCol.appendChild(codeLine);
+          infoCol.appendChild(enLine);
+
+          if (m.nameAr) {
+            const arLine = document.createElement('div');
+            arLine.className = 'text-[11px] text-slate-500 leading-snug';
+            arLine.setAttribute('dir', 'rtl');
+            arLine.textContent = m.nameAr;
+            infoCol.appendChild(arLine);
+          }
+
+          row.appendChild(infoCol);
+
+          // 3 Color-Coded Barcode Cells
+          const barcodesWrap = document.createElement('div');
+          barcodesWrap.className = 'md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-2';
+
+          grades.forEach(g => {
+            const cmdCode = 'CMD-' + m.code + '-' + g.code;
+            const cell = document.createElement('div');
+            cell.className = 'cs-barcode-cell ' + g.cellCls + ' flex flex-col justify-between gap-1';
+
+            const top = document.createElement('div');
+            top.className = 'flex items-center justify-between text-[10px] font-extrabold ' + g.headerCls;
+            const gLabel = document.createElement('span');
+            gLabel.textContent = g.code + ' • ' + g.label;
+            const gAr = document.createElement('span');
+            gAr.setAttribute('dir', 'rtl');
+            gAr.textContent = g.ar;
+            top.appendChild(gLabel);
+            top.appendChild(gAr);
+
+            const svgNode = createCode128SVGNode(cmdCode, 38);
+
+            const bottom = document.createElement('div');
+            bottom.className = 'flex items-center justify-between gap-1';
+            const cmdTxt = document.createElement('span');
+            cmdTxt.className = 'font-mono text-[10px] font-bold text-slate-900 truncate';
+            cmdTxt.textContent = cmdCode;
+
+            const simBtn = document.createElement('button');
+            simBtn.type = 'button';
+            simBtn.className = 'no-print px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[9px] font-bold transition shrink-0';
+            simBtn.textContent = 'Test';
+            simBtn.addEventListener('click', () => processScan(cmdCode));
+
+            bottom.appendChild(cmdTxt);
+            bottom.appendChild(simBtn);
+
+            cell.appendChild(top);
+            if (svgNode) cell.appendChild(svgNode);
+            cell.appendChild(bottom);
+            barcodesWrap.appendChild(cell);
+          });
+
+          row.appendChild(barcodesWrap);
+          rowsEl.appendChild(row);
+        });
+      }
+
+      function printControlSheet() {
+        if (ui.csSelectedCodes.size === 0) {
+          showToast('Select at least one model to print the Control Sheet.', 'warning');
+          return;
+        }
+        document.body.classList.add('printing-control-sheet');
+        const cleanup = () => {
+          document.body.classList.remove('printing-control-sheet');
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+        setTimeout(() => {
+          window.print();
+          setTimeout(cleanup, 600);
+        }, 80);
+      }
+
       function renderAll() {
         document.getElementById('nav-inspector-name').textContent = state.inspectorName;
         renderModelDropdown();
@@ -1113,6 +1547,7 @@
         renderRegistryTable();
         renderModelsTable();
         if (ui.activeTab === 'report') renderReport();
+        if (ui.activeTab === 'control-sheet') renderControlSheet();
         if (window.lucide) window.lucide.createIcons();
       }
 
@@ -1131,6 +1566,7 @@
           p.classList.toggle('hidden', p.id !== 'pane-' + tabName);
         });
         if (tabName === 'report') renderReport();
+        if (tabName === 'control-sheet') renderControlSheet();
         if (tabName === 'workstation' && document.getElementById('chk-autofocus').checked) {
           setTimeout(() => document.getElementById('scanner-input').focus(), 50);
         }
@@ -1302,6 +1738,86 @@
           });
         });
         document.getElementById('db-search').addEventListener('input', renderModelsTable);
+
+        // Control Sheet Filters & Actions
+        document.querySelectorAll('[data-cs-mat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ui.csMaterial = btn.dataset.csMat;
+            document.querySelectorAll('[data-cs-mat]').forEach(b => b.classList.toggle('active', b === btn));
+            renderControlSheet();
+          });
+        });
+        const csSearchEl = document.getElementById('cs-search');
+        if (csSearchEl) csSearchEl.addEventListener('input', renderControlSheet);
+
+        const btnCsTop12 = document.getElementById('btn-cs-top12');
+        if (btnCsTop12) {
+          btnCsTop12.addEventListener('click', () => {
+            ui.csSelectedCodes.clear();
+            state.models.slice(0, 12).forEach(m => ui.csSelectedCodes.add(m.code));
+            renderControlSheet();
+          });
+        }
+        const btnCsSelectAll = document.getElementById('btn-cs-select-all');
+        if (btnCsSelectAll) {
+          btnCsSelectAll.addEventListener('click', () => {
+            const search = (csSearchEl ? csSearchEl.value : '').trim().toLowerCase();
+            state.models.forEach(m => {
+              if (ui.csMaterial !== 'ALL' && m.material !== ui.csMaterial) return;
+              if (search && !m.code.toLowerCase().includes(search) && !m.nameEn.toLowerCase().includes(search) && !(m.nameAr && m.nameAr.toLowerCase().includes(search))) return;
+              ui.csSelectedCodes.add(m.code);
+            });
+            renderControlSheet();
+          });
+        }
+        const btnCsClear = document.getElementById('btn-cs-clear');
+        if (btnCsClear) {
+          btnCsClear.addEventListener('click', () => {
+            ui.csSelectedCodes.clear();
+            renderControlSheet();
+          });
+        }
+        const btnPrintCs = document.getElementById('btn-print-control-sheet');
+        if (btnPrintCs) {
+          btnPrintCs.addEventListener('click', printControlSheet);
+        }
+
+        // Global USB HID Scanner Listener (Screen-Free Kiosk Mode)
+        let kioskBuffer = '';
+        let kioskLastTime = 0;
+        document.addEventListener('keydown', (e) => {
+          const kioskChk = document.getElementById('chk-kiosk-mode');
+          if (!kioskChk || !kioskChk.checked) return;
+
+          const active = document.activeElement;
+          if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+            return;
+          }
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+          const now = Date.now();
+          if (e.key === 'Enter') {
+            if (kioskBuffer.length >= 4 && (now - kioskLastTime) <= 250) {
+              e.preventDefault();
+              const scanned = kioskBuffer;
+              kioskBuffer = '';
+              kioskLastTime = 0;
+              processScan(scanned);
+            } else {
+              kioskBuffer = '';
+              kioskLastTime = 0;
+            }
+            return;
+          }
+
+          if (e.key.length === 1) {
+            if (now - kioskLastTime > 80) {
+              kioskBuffer = '';
+            }
+            kioskBuffer += e.key;
+            kioskLastTime = now;
+          }
+        });
 
         // Add / Edit Model Modal
         const modelModal = document.getElementById('model-modal');

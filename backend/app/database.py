@@ -10,6 +10,7 @@ from .config import get_settings
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "seed"
 BARCODE_RE = re.compile(r"^([A-Z0-9]+)-(\d{6})-(G1|G2|SC)-(\d{3,6})$")
+CMD_PRINT_RE = re.compile(r"^CMD-([A-Z0-9]+)-(G1|G2|SC)$")
 
 
 def _resolve_db_path() -> str:
@@ -342,6 +343,112 @@ def lookup_piece(raw_barcode: str) -> Optional[Dict[str, Any]]:
     row = conn.execute("SELECT * FROM piece_barcodes WHERE barcode = ?", (code,)).fetchone()
     conn.close()
     return _row_to_piece(row) if row else None
+
+
+def execute_command_print(
+    model_code: str,
+    grade: str,
+    prod_date: str,
+    inspector: str = "QC Inspector 1",
+) -> Dict[str, Any]:
+    clean_code = model_code.strip().upper()
+    clean_grade = grade.strip().upper()
+    if clean_grade not in ("G1", "G2", "SC"):
+        raise ValueError(f"Invalid grade {grade}")
+
+    yymmdd = prod_date[2:4] + prod_date[5:7] + prod_date[8:10]
+    now_local = datetime.now()
+    today_iso = now_local.strftime("%Y-%m-%d")
+    time_str = now_local.strftime("%H:%M:%S")
+    now_utc = datetime.now(timezone.utc).isoformat()
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        model_row = cur.execute(
+            "SELECT * FROM product_models WHERE code = ?",
+            (clean_code,),
+        ).fetchone()
+        if not model_row:
+            raise ValueError(f"Model {clean_code} not found")
+        model = _row_to_model(model_row)
+
+        seq_key = f"{model['code']}_{yymmdd}"
+        seq_row = cur.execute(
+            "SELECT last_seq FROM barcode_sequences WHERE seq_key = ?",
+            (seq_key,),
+        ).fetchone()
+        next_seq = (int(seq_row["last_seq"]) if seq_row else 0) + 1
+        barcode = f"{model['code']}-{yymmdd}-{clean_grade}-{next_seq:04d}"
+
+        cur.execute(
+            """
+            INSERT INTO barcode_sequences (seq_key, last_seq)
+            VALUES (?, ?)
+            ON CONFLICT(seq_key) DO UPDATE SET last_seq = excluded.last_seq
+            """,
+            (seq_key, next_seq),
+        )
+        cur.execute(
+            """
+            INSERT INTO piece_barcodes (
+                barcode, model_code, material, name_en, name_ar,
+                grade, prod_date, qc_date, qc_time, status,
+                seq, defect_reason, notes, inspector, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCANNED', ?, '', '1-Scan Command Mode', ?, ?)
+            """,
+            (
+                barcode,
+                model["code"],
+                model["material"],
+                model["nameEn"],
+                model["nameAr"],
+                clean_grade,
+                prod_date,
+                today_iso,
+                time_str,
+                next_seq,
+                inspector,
+                now_utc,
+            ),
+        )
+        conn.commit()
+        created_row = cur.execute(
+            "SELECT * FROM piece_barcodes WHERE barcode = ?",
+            (barcode,),
+        ).fetchone()
+        return _row_to_piece(created_row)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def undo_last_scanned() -> Optional[Dict[str, Any]]:
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        row = cur.execute(
+            """
+            SELECT * FROM piece_barcodes
+            WHERE status = 'SCANNED'
+            ORDER BY created_at DESC, rowid DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        if not row:
+            return None
+        piece = _row_to_piece(row)
+        cur.execute("DELETE FROM piece_barcodes WHERE barcode = ?", (piece["barcode"],))
+        conn.commit()
+        return piece
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def list_pieces(limit: int = 500) -> List[Dict[str, Any]]:

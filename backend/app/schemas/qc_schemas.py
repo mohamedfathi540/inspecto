@@ -61,6 +61,18 @@ class ScanResultResponse(BaseModel):
     piece: PieceRecord
 
 
+class CommandScanRequest(BaseModel):
+    command: str = Field(..., min_length=4, max_length=64)
+    prodDate: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    inspector: str = Field("QC Inspector 1", max_length=80)
+
+
+class CommandScanResponse(BaseModel):
+    action: Literal["recorded_and_print", "undone"]
+    piece: Optional[PieceRecord] = None
+    message: str
+
+
 class DailyModelRow(BaseModel):
     code: str
     nameEn: str

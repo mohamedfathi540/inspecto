@@ -27,6 +27,7 @@
     listPieces: (limit) => request('/pieces?limit=' + (limit || 1000)),
     generateBatch: (payload) => request('/pieces/generate', { method: 'POST', body: JSON.stringify(payload) }),
     scanPiece: (barcode, inspector) => request('/pieces/scan', { method: 'POST', body: JSON.stringify({ barcode, inspector }) }),
+    commandScan: (command, prodDate, inspector) => request('/pieces/command-scan', { method: 'POST', body: JSON.stringify({ command, prodDate, inspector }) }),
     lookupPiece: (barcode) => request('/pieces/lookup/' + encodeURIComponent(barcode)),
     deletePiece: (barcode) => request('/pieces/' + encodeURIComponent(barcode), { method: 'DELETE' }),
     clearPieces: () => request('/pieces/clear', { method: 'POST' }),

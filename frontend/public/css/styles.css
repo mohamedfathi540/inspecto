@@ -168,6 +168,45 @@ body {
       color: #475569 !important;
     }
 
+    /* Control Sheet crisp black-on-white barcodes (even in dark mode) */
+    .cs-barcode-cell {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border-radius: 0.5rem;
+      padding: 0.35rem 0.5rem;
+    }
+    .cs-barcode-cell svg {
+      background: #ffffff !important;
+      display: block;
+      width: 100%;
+    }
+    .cs-barcode-cell-g1 {
+      border: 2px solid #059669 !important;
+    }
+    .cs-barcode-cell-g2 {
+      border: 2px solid #d97706 !important;
+    }
+    .cs-barcode-cell-sc {
+      border: 2px solid #e11d48 !important;
+    }
+    .cs-undo-banner {
+      background: #fff1f2 !important;
+      color: #881337 !important;
+      border: 2.5px solid #e11d48 !important;
+      border-radius: 0.75rem;
+      padding: 0.75rem 1rem;
+    }
+    .cs-undo-banner .cs-undo-svg-wrap {
+      background: #ffffff !important;
+      padding: 0.35rem 0.6rem;
+      border-radius: 0.5rem;
+      border: 1px solid #fda4af;
+    }
+    .cs-model-row {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
     /* ==================== PRINT STYLES ==================== */
     #print-sheet {
       display: none;
@@ -198,5 +237,46 @@ body {
         margin-bottom: 3mm;
         background: #ffffff;
         color: #000000;
+      }
+
+      /* A4 Control Sheet Print Mode */
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body.printing-control-sheet header,
+      body.printing-control-sheet #toast-container,
+      body.printing-control-sheet #print-sheet,
+      body.printing-control-sheet .tab-pane:not(#pane-control-sheet) {
+        display: none !important;
+      }
+      body.printing-control-sheet main {
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      body.printing-control-sheet #pane-control-sheet {
+        display: block !important;
+      }
+      body.printing-control-sheet #control-sheet-print-area {
+        display: block !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      body.printing-control-sheet .cs-model-row,
+      body.printing-control-sheet .cs-undo-banner {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      body.printing-control-sheet .cs-barcode-cell {
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
     }
