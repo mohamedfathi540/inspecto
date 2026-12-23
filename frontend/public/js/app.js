@@ -220,6 +220,16 @@
         'admin-audit-logs': '__ADMIN__'
       };
 
+      function can(perm) {
+        return !window.InspectoAuth || window.InspectoAuth.hasPermission(perm);
+      }
+
+      function requirePerm(perm) {
+        if (can(perm)) return true;
+        showToast('Permission denied: you do not have "' + perm + '" access.', 'error');
+        return false;
+      }
+
       function canAccessTab(tabName) {
         if (!window.InspectoAuth) return true;
         const req = TAB_PERMISSION_MAP[tabName];
@@ -499,6 +509,7 @@
       // 5. CORE BUSINESS LOGIC: GENERATE, SCAN, PRINT, EXPORT
       // =====================================================================
       function generateBarcodeBatch() {
+        if (!requirePerm('scan:create')) return;
         const modelCode = document.getElementById('gen-model-select').value;
         const model = findModel(modelCode);
         if (!model) {
@@ -573,6 +584,7 @@
       }
 
       function handleCommandPrint(cmdCode, modelCode, grade) {
+        if (!requirePerm('scan:create')) return;
         const prodDate = document.getElementById('gen-prod-date').value || getTodayISO();
         const autoPrintEl = document.getElementById('chk-autoprint-cmd');
         const autoPrint = autoPrintEl ? autoPrintEl.checked : true;
@@ -649,6 +661,7 @@
       }
 
       function handleCommandUndo() {
+        if (!requirePerm('scan:delete')) return;
         const finishUndo = (piece) => {
           state.pieces = state.pieces.filter(p => p.barcode !== piece.barcode);
           ui.currentBatchBarcodes = ui.currentBatchBarcodes.filter(bc => bc !== piece.barcode);
@@ -738,6 +751,7 @@
         }
 
         // RECORD QC SCAN MODE
+        if (!requirePerm('scan:create')) return;
         const now = new Date();
         const today = getTodayISO();
         const timeStr = now.toTimeString().slice(0, 8);
@@ -862,6 +876,7 @@
       }
 
       function loadSampleShift() {
+        if (!requirePerm('scan:create')) return;
         const today = getTodayISO();
         const sampleSpecs = [
           { code: 'HT101L', g1: 8, g2: 2, sc: 1, defect: 'Air Bubbles / Void' },
@@ -1174,7 +1189,7 @@
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">QC Inspect Date</span><strong class="text-slate-900 font-mono">' + (piece.qcDate ? escapeHtml(piece.qcDate + (piece.qcTime ? ' ' + piece.qcTime : '')) : 'Not scanned yet') + '</strong></div>' +
           '</div>' +
           (piece.defectReason ? '<div class="mt-2 pt-2 border-t border-slate-200/70 text-[11px]"><strong>Defect:</strong> ' + escapeHtml(piece.defectReason) + (piece.notes ? ' — ' + escapeHtml(piece.notes) : '') + '</div>' : '');
-        if (piece.grade === 'G2' || piece.grade === 'SC') {
+        if ((piece.grade === 'G2' || piece.grade === 'SC') && can('scan:create')) {
           const defActionRow = document.createElement('div');
           defActionRow.className = 'mt-2 flex items-center justify-between gap-2';
           const hint = document.createElement('span');
@@ -1239,10 +1254,12 @@
             '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-600"><div>P: ' + escapeHtml(p.prodDate) + '</div><div>Q: ' + escapeHtml(p.qcDate || '—') + '</div></td>' +
             '<td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">' +
-              ((p.grade === 'G2' || p.grade === 'SC')
+              ((p.grade === 'G2' || p.grade === 'SC') && can('scan:create')
                 ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2 py-0.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold" title="Select or type defect reason">' + (p.defectReason ? 'Edit Reason' : '+ Reason') + '</button>'
                 : '') +
-              '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="text-slate-400 hover:text-rose-600 p-1 rounded" title="Delete scan record"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
+              (can('scan:delete')
+                ? '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="text-slate-400 hover:text-rose-600 p-1 rounded" title="Delete scan record"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>'
+                : '') +
             '</td>' +
           '</tr>';
         }).join('');
@@ -1313,8 +1330,8 @@
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of QC Inspect</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + (p.qcDate ? escapeHtml(p.qcDate) : 'Not Scanned Yet') + '</p><p class="text-slate-500 mt-0.5">' + (p.qcTime ? 'Time: ' + escapeHtml(p.qcTime) + ' • ' : '') + escapeHtml(p.inspector || '—') + '</p></div>' +
               '</div>' +
               (p.defectReason || p.notes
-                ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong>Defect / Notes:</strong> ' + escapeHtml([p.defectReason, p.notes].filter(Boolean).join(' — ')) + '</div>' + (found && (p.grade === 'G2' || p.grade === 'SC') ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Edit Reason</button>' : '') + '</div>'
-                : (found && (p.grade === 'G2' || p.grade === 'SC') ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-amber-200 p-3 flex flex-wrap items-center justify-between gap-2"><span>No defect reason recorded yet for this ' + escapeHtml(p.grade) + ' piece.</span><button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">+ Add Defect Reason</button></div>' : '')) +
+                ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong>Defect / Notes:</strong> ' + escapeHtml([p.defectReason, p.notes].filter(Boolean).join(' — ')) + '</div>' + (found && can('scan:create') && (p.grade === 'G2' || p.grade === 'SC') ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Edit Reason</button>' : '') + '</div>'
+                : (found && can('scan:create') && (p.grade === 'G2' || p.grade === 'SC') ? '<div class="text-xs text-slate-700 bg-white rounded-xl border border-amber-200 p-3 flex flex-wrap items-center justify-between gap-2"><span>No defect reason recorded yet for this ' + escapeHtml(p.grade) + ' piece.</span><button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">+ Add Defect Reason</button></div>' : '')) +
             '</div>' +
             '<div class="lg:col-span-4">' +
               '<div class="barcode-label-card rounded-xl p-3.5 shadow-xs space-y-1.5">' +
@@ -1324,7 +1341,7 @@
                 '<div class="text-center font-mono text-[11px] font-bold">' + escapeHtml(p.barcode) + '</div>' +
                 '<div class="pt-2 flex justify-center gap-2 no-print">' +
                   (found ? '<button type="button" data-print-one="' + escapeHtml(p.barcode) + '" class="px-3 py-1 rounded-lg bg-slate-900 !text-white text-[11px] font-semibold">Re-Print Label</button>' : '') +
-                  (found && p.status !== 'SCANNED' ? '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-3 py-1 rounded-lg bg-emerald-600 !text-white text-[11px] font-semibold">Record QC Scan</button>' : '') +
+                  (found && can('scan:create') && p.status !== 'SCANNED' ? '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-3 py-1 rounded-lg bg-emerald-600 !text-white text-[11px] font-semibold">Record QC Scan</button>' : '') +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -1384,10 +1401,10 @@
             '<td class="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">' + (p.qcDate ? escapeHtml(p.qcDate) : '<span class="text-slate-400">Pending</span>') + '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold ' + (p.status === 'SCANNED' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + escapeHtml(p.status) + '</span></td>' +
             '<td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">' +
-              ((p.grade === 'G2' || p.grade === 'SC') ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold">' + (p.defectReason ? 'Reason' : '+ Reason') + '</button>' : '') +
+              ((p.grade === 'G2' || p.grade === 'SC') && can('scan:create') ? '<button type="button" data-edit-defect="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold">' + (p.defectReason ? 'Reason' : '+ Reason') + '</button>' : '') +
               '<button type="button" data-print-one="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold">Print</button>' +
-              (p.status !== 'SCANNED' ? '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold">Scan</button>' : '') +
-              '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold">Delete</button>' +
+              (p.status !== 'SCANNED' && can('scan:create') ? '<button type="button" data-sim-scan="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold">Scan</button>' : '') +
+              (can('scan:delete') ? '<button type="button" data-del-piece="' + escapeHtml(p.barcode) + '" class="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold">Delete</button>' : '') +
             '</td>' +
           '</tr>';
         }).join('');
@@ -1556,6 +1573,7 @@
           syncSelectionUI('models');
           return;
         }
+        const canManageModels = can('models:manage');
         tbody.innerHTML = filtered.map(m => {
           const mCls = MAT_BADGE[m.material] || MAT_BADGE['Foam'];
           const checked = ui.selections.models.has(m.code) ? ' checked' : '';
@@ -1567,12 +1585,12 @@
             '<td class="px-3 py-2.5 font-medium text-slate-800">' + escapeHtml(m.nameEn) + '</td>' +
             '<td class="px-3 py-2.5 text-right text-slate-700" dir="rtl">' + escapeHtml(m.nameAr || '') + '</td>' +
             '<td class="px-3 py-2.5 text-center whitespace-nowrap">' +
-              '<input type="number" min="1" max="10000" data-std-box-model="' + escapeHtml(m.code) + '" value="' + escapeHtml(stdVal) + '" placeholder="—" title="Standard pieces per box (editable)" class="w-16 px-2 py-1 rounded-lg border border-slate-200 text-center font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">' +
+              '<input type="number" min="1" max="10000" data-std-box-model="' + escapeHtml(m.code) + '" value="' + escapeHtml(stdVal) + '"' + (canManageModels ? '' : ' disabled') + ' placeholder="—" title="Standard pieces per box" class="w-16 px-2 py-1 rounded-lg border border-slate-200 text-center font-mono text-xs font-bold disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-blue-500">' +
             '</td>' +
             '<td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">' +
-              '<button type="button" data-quick-print="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold">Print</button>' +
-              '<button type="button" data-edit-model="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold">Edit</button>' +
-              '<button type="button" data-del-model="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">Delete</button>' +
+              (can('workstation:view') ? '<button type="button" data-quick-print="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold">Print</button>' : '') +
+              (canManageModels ? '<button type="button" data-edit-model="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold">Edit</button>' : '') +
+              (canManageModels ? '<button type="button" data-del-model="' + escapeHtml(m.code) + '" class="px-2 py-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">Delete</button>' : '') +
             '</td>' +
           '</tr>';
         }).join('');
@@ -1580,6 +1598,7 @@
       }
 
       function exportReportCSV() {
+        if (!requirePerm('reports:export')) return;
         const { scanned, rows, dateVal, dateType } = getFilteredReportData();
         if (backendOnline && window.InspectoAPI && rows.length > 0) {
           const matVal = document.getElementById('report-material').value;
@@ -1919,7 +1938,8 @@
         });
 
         const active = getActiveBatch();
-        if (editBtn) editBtn.disabled = !active;
+        select.disabled = !can('materials:manage');
+        if (editBtn) editBtn.disabled = !active || !can('materials:manage');
         if (badge) {
           if (active) {
             const count = Array.isArray(active.materials) ? active.materials.length : 0;
@@ -2041,7 +2061,8 @@
           // Actions
           const tdAct = document.createElement('td');
           tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap space-x-1';
-          if (!isActive && !b.isArchived) {
+          const canManageMats = can('materials:manage');
+          if (canManageMats && !isActive && !b.isArchived) {
             const actBtn = document.createElement('button');
             actBtn.type = 'button';
             actBtn.dataset.activateBatch = b.productionNumber;
@@ -2056,35 +2077,37 @@
           viewBtn.textContent = 'View Pieces';
           tdAct.appendChild(viewBtn);
 
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button';
-          editBtn.dataset.editBatch = b.productionNumber;
-          editBtn.className = 'px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition';
-          editBtn.textContent = 'Configure';
-          tdAct.appendChild(editBtn);
+          if (canManageMats) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.dataset.editBatch = b.productionNumber;
+            editBtn.className = 'px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition';
+            editBtn.textContent = 'Configure';
+            tdAct.appendChild(editBtn);
 
-          if (b.isArchived) {
-            const restoreBtn = document.createElement('button');
-            restoreBtn.type = 'button';
-            restoreBtn.dataset.unarchiveBatch = b.productionNumber;
-            restoreBtn.className = 'px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition';
-            restoreBtn.textContent = 'Restore';
-            tdAct.appendChild(restoreBtn);
-          } else {
-            const archBtn = document.createElement('button');
-            archBtn.type = 'button';
-            archBtn.dataset.archiveBatch = b.productionNumber;
-            archBtn.className = 'px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold transition';
-            archBtn.textContent = 'Archive';
-            tdAct.appendChild(archBtn);
+            if (b.isArchived) {
+              const restoreBtn = document.createElement('button');
+              restoreBtn.type = 'button';
+              restoreBtn.dataset.unarchiveBatch = b.productionNumber;
+              restoreBtn.className = 'px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition';
+              restoreBtn.textContent = 'Restore';
+              tdAct.appendChild(restoreBtn);
+            } else {
+              const archBtn = document.createElement('button');
+              archBtn.type = 'button';
+              archBtn.dataset.archiveBatch = b.productionNumber;
+              archBtn.className = 'px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold transition';
+              archBtn.textContent = 'Archive';
+              tdAct.appendChild(archBtn);
+            }
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.dataset.delBatch = b.productionNumber;
+            delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition';
+            delBtn.textContent = 'Delete';
+            tdAct.appendChild(delBtn);
           }
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.dataset.delBatch = b.productionNumber;
-          delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition';
-          delBtn.textContent = 'Delete';
-          tdAct.appendChild(delBtn);
 
           tr.appendChild(tdPn);
           tr.appendChild(tdCat);
@@ -2159,19 +2182,26 @@
           const tdAct = document.createElement('td');
           tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap space-x-1';
 
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button';
-          editBtn.dataset.editRawMat = String(m.id);
-          editBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition';
-          editBtn.textContent = 'Edit';
-          tdAct.appendChild(editBtn);
+          if (can('materials:manage')) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.dataset.editRawMat = String(m.id);
+            editBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition';
+            editBtn.textContent = 'Edit';
+            tdAct.appendChild(editBtn);
 
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.dataset.delRawMat = String(m.id);
-          delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition';
-          delBtn.textContent = 'Remove';
-          tdAct.appendChild(delBtn);
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.dataset.delRawMat = String(m.id);
+            delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition';
+            delBtn.textContent = 'Remove';
+            tdAct.appendChild(delBtn);
+          } else {
+            const ro = document.createElement('span');
+            ro.className = 'text-slate-400 text-[10px]';
+            ro.textContent = 'View only';
+            tdAct.appendChild(ro);
+          }
 
           tr.appendChild(tdCode);
           tr.appendChild(tdName);
@@ -2275,7 +2305,17 @@
       }
 
       async function activateProductionBatch(pn) {
+        if (!requirePerm('materials:manage')) return;
         const cleanPn = String(pn || '').trim().toUpperCase();
+        if (cleanPn && backendOnline && window.InspectoAPI) {
+          try {
+            await window.InspectoAPI.activateBatch(cleanPn);
+          } catch (err) {
+            showToast((err && err.message) || 'Permission denied', 'error');
+            renderAll();
+            return;
+          }
+        }
         state.activeProductionNumber = cleanPn;
         state.batches.forEach(b => {
           b.isActive = Boolean(cleanPn && b.productionNumber === cleanPn);
@@ -2285,18 +2325,23 @@
           }
         });
         saveState();
-        if (cleanPn && backendOnline && window.InspectoAPI) {
-          try {
-            await window.InspectoAPI.activateBatch(cleanPn);
-          } catch (_) {}
-        }
         renderAll();
         showToast(cleanPn ? ('Active Production Number set to ' + cleanPn) : 'Cleared active production number.', 'info');
       }
 
       async function setProductionBatchArchived(pn, archived) {
+        if (!requirePerm('materials:manage')) return;
         const cleanPn = String(pn || '').trim().toUpperCase();
         if (!cleanPn) return;
+        if (backendOnline && window.InspectoAPI) {
+          try {
+            if (archived) await window.InspectoAPI.archiveBatch(cleanPn);
+            else await window.InspectoAPI.unarchiveBatch(cleanPn);
+          } catch (err) {
+            showToast((err && err.message) || 'Permission denied', 'error');
+            return;
+          }
+        }
         const nowIso = new Date().toISOString();
         const b = state.batches.find(x => x.productionNumber === cleanPn);
         if (b) {
@@ -2308,12 +2353,6 @@
           }
         }
         saveState();
-        if (backendOnline && window.InspectoAPI) {
-          try {
-            if (archived) await window.InspectoAPI.archiveBatch(cleanPn);
-            else await window.InspectoAPI.unarchiveBatch(cleanPn);
-          } catch (_) {}
-        }
         renderAll();
         showToast(archived ? ('Archived production order ' + cleanPn) : ('Restored production order ' + cleanPn), 'success');
       }
@@ -2526,6 +2565,7 @@
       let pendingDefectBarcodes = [];
 
       function openDefectModal(barcodes) {
+        if (!requirePerm('scan:create')) return;
         const list = (Array.isArray(barcodes) ? barcodes : [barcodes]).filter(Boolean);
         if (list.length === 0) return;
         pendingDefectBarcodes = list;
@@ -2630,7 +2670,10 @@
         document.getElementById('box-info-ar').textContent = m.nameAr || '';
         document.getElementById('box-info-en').textContent = m.nameEn || '';
         const stdInput = document.getElementById('box-std-qty-inline');
-        if (stdInput) stdInput.value = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
+        if (stdInput) {
+          stdInput.value = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
+          stdInput.disabled = !can('models:manage');
+        }
         if (syncQtyInput) {
           const qtyInput = document.getElementById('box-pieces-qty');
           if (qtyInput) qtyInput.value = m.stdBoxQty != null ? String(m.stdBoxQty) : '';
@@ -2662,6 +2705,10 @@
       }
 
       async function saveModelStdBoxQty(modelCode, rawVal) {
+        if (!requirePerm('models:manage')) {
+          renderAll();
+          return;
+        }
         const m = findModel(modelCode);
         if (!m) return;
         const trimmed = String(rawVal == null ? '' : rawVal).trim();
@@ -2671,8 +2718,6 @@
           renderAll();
           return;
         }
-        m.stdBoxQty = parsed;
-        saveState();
         if (backendOnline && window.InspectoAPI) {
           try {
             await window.InspectoAPI.updateModel(m.code, {
@@ -2681,13 +2726,20 @@
               nameAr: m.nameAr || '',
               stdBoxQty: parsed
             });
-          } catch (_) {}
+          } catch (err) {
+            showToast((err && err.message) || 'Permission denied', 'error');
+            renderAll();
+            return;
+          }
         }
+        m.stdBoxQty = parsed;
+        saveState();
         renderAll();
         showToast(parsed != null ? ('Saved standard box qty (' + parsed + ' pcs) for ' + m.code) : ('Cleared standard box qty for ' + m.code), 'success');
       }
 
       async function generateBoxLabelBatch() {
+        if (!requirePerm('boxes:manage')) return;
         const modelCode = document.getElementById('box-model-select').value;
         const model = findModel(modelCode);
         if (!model) {
@@ -3037,13 +3089,15 @@
           pBtn.dataset.printBox = b.boxBarcode;
           pBtn.className = 'px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold';
           pBtn.textContent = 'Print';
-          const dBtn = document.createElement('button');
-          dBtn.type = 'button';
-          dBtn.dataset.delBox = b.boxBarcode;
-          dBtn.className = 'px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold';
-          dBtn.textContent = 'Delete';
           tdAct.appendChild(pBtn);
-          tdAct.appendChild(dBtn);
+          if (can('boxes:manage')) {
+            const dBtn = document.createElement('button');
+            dBtn.type = 'button';
+            dBtn.dataset.delBox = b.boxBarcode;
+            dBtn.className = 'px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold';
+            dBtn.textContent = 'Delete';
+            tdAct.appendChild(dBtn);
+          }
 
           tr.appendChild(tdBc);
           tr.appendChild(tdModel);
@@ -3124,6 +3178,7 @@
       }
 
       async function generatePlanRowBoxes(item, quiet) {
+        if (!requirePerm('boxes:manage')) return [];
         if (!item || item.remaining <= 0) return [];
         if (!item.stdBoxQty || item.stdBoxQty < 1) {
           if (!quiet) showToast('Set Std Box Qty for ' + item.modelCode + ' first.', 'warning');
@@ -3268,8 +3323,9 @@
           stdInput.max = '10000';
           stdInput.dataset.stdBoxModel = item.modelCode;
           stdInput.value = item.stdBoxQty != null ? String(item.stdBoxQty) : '';
+          stdInput.disabled = !can('models:manage');
           stdInput.placeholder = 'Set qty';
-          stdInput.className = 'w-20 px-2 py-1 rounded-lg border border-slate-200 text-center font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500';
+          stdInput.className = 'w-20 px-2 py-1 rounded-lg border border-slate-200 text-center font-mono text-xs font-bold disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-blue-500';
           tdStd.appendChild(stdInput);
 
           // Boxes Needed breakdown
@@ -3302,7 +3358,7 @@
           // Action button
           const tdAct = document.createElement('td');
           tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap';
-          if (item.remaining > 0 && item.totalBoxes > 0) {
+          if (item.remaining > 0 && item.totalBoxes > 0 && can('boxes:manage')) {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition';
@@ -3611,12 +3667,19 @@
 
           const tdAct = document.createElement('td');
           tdAct.className = 'px-3 py-2 text-right whitespace-nowrap';
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button';
-          editBtn.dataset.editDefect = dp.barcode;
-          editBtn.className = 'px-2 py-0.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold';
-          editBtn.textContent = dp.defectReason ? 'Edit Reason' : '+ Add Reason';
-          tdAct.appendChild(editBtn);
+          if (can('scan:create')) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.dataset.editDefect = dp.barcode;
+            editBtn.className = 'px-2 py-0.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold';
+            editBtn.textContent = dp.defectReason ? 'Edit Reason' : '+ Add Reason';
+            tdAct.appendChild(editBtn);
+          } else {
+            const dash = document.createElement('span');
+            dash.className = 'text-slate-400';
+            dash.textContent = '—';
+            tdAct.appendChild(dash);
+          }
 
           tr.appendChild(tdBc);
           tr.appendChild(tdM);
@@ -4848,8 +4911,9 @@
         document.getElementById('btn-close-model-modal').addEventListener('click', () => modelModal.classList.add('hidden'));
         document.getElementById('btn-cancel-model-modal').addEventListener('click', () => modelModal.classList.add('hidden'));
 
-        document.getElementById('model-form').addEventListener('submit', (e) => {
+        document.getElementById('model-form').addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!requirePerm('models:manage')) return;
           const origCode = document.getElementById('model-edit-orig-code').value;
           const code = document.getElementById('model-code-input').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
           const material = document.getElementById('model-mat-input').value;
@@ -4859,19 +4923,28 @@
           const stdBoxQty = rawStd ? parseInt(rawStd, 10) : null;
           if (!code || !nameEn) return;
 
-          if (origCode) {
-            const idx = state.models.findIndex(m => m.code === origCode);
-            if (idx >= 0) state.models[idx] = { code, material, nameEn, nameAr, stdBoxQty };
-            if (backendOnline && window.InspectoAPI) window.InspectoAPI.updateModel(code, { material, nameEn, nameAr, stdBoxQty }).catch(() => {});
-            showToast('Updated model ' + code, 'success');
-          } else {
-            if (findModel(code)) {
-              showToast('Model code ' + code + ' already exists.', 'error');
-              return;
+          try {
+            if (origCode) {
+              if (backendOnline && window.InspectoAPI) {
+                await window.InspectoAPI.updateModel(code, { material, nameEn, nameAr, stdBoxQty });
+              }
+              const idx = state.models.findIndex(m => m.code === origCode);
+              if (idx >= 0) state.models[idx] = { code, material, nameEn, nameAr, stdBoxQty };
+              showToast('Updated model ' + code, 'success');
+            } else {
+              if (findModel(code)) {
+                showToast('Model code ' + code + ' already exists.', 'error');
+                return;
+              }
+              if (backendOnline && window.InspectoAPI) {
+                await window.InspectoAPI.createModel({ code, material, nameEn, nameAr, stdBoxQty });
+              }
+              state.models.unshift({ code, material, nameEn, nameAr, stdBoxQty });
+              showToast('Added new model ' + code, 'success');
             }
-            state.models.unshift({ code, material, nameEn, nameAr, stdBoxQty });
-            if (backendOnline && window.InspectoAPI) window.InspectoAPI.createModel({ code, material, nameEn, nameAr, stdBoxQty }).catch(() => {});
-            showToast('Added new model ' + code, 'success');
+          } catch (err) {
+            showToast((err && err.message) || 'Permission denied', 'error');
+            return;
           }
           saveState();
           modelModal.classList.add('hidden');
@@ -4897,6 +4970,7 @@
         });
 
         document.getElementById('btn-export-json').addEventListener('click', () => {
+          if (!requirePerm('backup:manage')) return;
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -4939,10 +5013,18 @@
         });
 
         document.getElementById('btn-reset-pieces').addEventListener('click', () => {
-          openConfirm('Clear All Piece Records?', 'This will delete all printed and scanned piece history while keeping your 56+ product models.', () => {
+          if (!requirePerm('scan:delete')) return;
+          openConfirm('Clear All Piece Records?', 'This will delete all printed and scanned piece history while keeping your 56+ product models.', async () => {
+            if (backendOnline && window.InspectoAPI) {
+              try {
+                await window.InspectoAPI.clearPieces();
+              } catch (err) {
+                showToast((err && err.message) || 'Permission denied', 'error');
+                return;
+              }
+            }
             state.pieces = [];
             state.sequences = {};
-            if (backendOnline && window.InspectoAPI) window.InspectoAPI.clearPieces().catch(() => {});
             ui.currentBatchBarcodes = [];
             saveState();
             inspModal.classList.add('hidden');
@@ -5340,13 +5422,19 @@
             if (ids.length === 0) return;
 
             if (group === 'recentScans' || group === 'registry') {
+              if (!requirePerm('scan:delete')) return;
               openConfirm('Delete ' + ids.length + ' Selected Piece(s)?', 'Remove ' + ids.length + ' selected barcode record(s) from the QC database?', async () => {
+                if (backendOnline && window.InspectoAPI) {
+                  try {
+                    await Promise.all(ids.map(bc => window.InspectoAPI.deletePiece(bc)));
+                  } catch (err) {
+                    showToast((err && err.message) || 'Permission denied', 'error');
+                    return;
+                  }
+                }
                 const idSet = new Set(ids);
                 state.pieces = state.pieces.filter(p => !idSet.has(p.barcode));
                 ui.currentBatchBarcodes = ui.currentBatchBarcodes.filter(bc => !idSet.has(bc));
-                if (backendOnline && window.InspectoAPI) {
-                  await Promise.all(ids.map(bc => window.InspectoAPI.deletePiece(bc).catch(() => {})));
-                }
                 ui.selections.recentScans.clear();
                 ui.selections.registry.clear();
                 saveState();
@@ -5354,53 +5442,77 @@
                 showToast('Deleted ' + ids.length + ' piece record(s).', 'info');
               });
             } else if (group === 'models') {
+              if (!requirePerm('models:manage')) return;
               openConfirm('Delete ' + ids.length + ' Selected Model(s)?', 'Remove ' + ids.length + ' model(s) from the Models Database? Existing scanned history is kept.', async () => {
+                if (backendOnline && window.InspectoAPI) {
+                  try {
+                    await Promise.all(ids.map(code => window.InspectoAPI.deleteModel(code)));
+                  } catch (err) {
+                    showToast((err && err.message) || 'Permission denied', 'error');
+                    return;
+                  }
+                }
                 const idSet = new Set(ids);
                 state.models = state.models.filter(m => !idSet.has(m.code));
-                if (backendOnline && window.InspectoAPI) {
-                  await Promise.all(ids.map(code => window.InspectoAPI.deleteModel(code).catch(() => {})));
-                }
                 ui.selections.models.clear();
                 saveState();
                 renderAll();
                 showToast('Deleted ' + ids.length + ' model(s).', 'info');
               });
             } else if (group === 'batches') {
+              if (!requirePerm('materials:manage')) return;
               openConfirm('Delete ' + ids.length + ' Selected Batch(es)?', 'Remove ' + ids.length + ' production batch configuration(s)? Existing scanned pieces keep their recorded snapshot.', async () => {
+                if (backendOnline && window.InspectoAPI) {
+                  try {
+                    await Promise.all(ids.map(pn => window.InspectoAPI.deleteBatch(pn)));
+                  } catch (err) {
+                    showToast((err && err.message) || 'Permission denied', 'error');
+                    return;
+                  }
+                }
                 const idSet = new Set(ids);
                 state.batches = state.batches.filter(b => !idSet.has(b.productionNumber));
                 if (idSet.has(state.activeProductionNumber)) state.activeProductionNumber = '';
-                if (backendOnline && window.InspectoAPI) {
-                  await Promise.all(ids.map(pn => window.InspectoAPI.deleteBatch(pn).catch(() => {})));
-                }
                 ui.selections.batches.clear();
                 saveState();
                 renderAll();
                 showToast('Deleted ' + ids.length + ' production batch(es).', 'info');
               });
             } else if (group === 'rawMaterials') {
+              if (!requirePerm('materials:manage')) return;
               openConfirm('Remove ' + ids.length + ' Selected Material(s)?', 'Remove ' + ids.length + ' raw material(s) from the library? Previously scanned pieces keep their recorded snapshot.', async () => {
+                if (backendOnline && window.InspectoAPI) {
+                  try {
+                    await Promise.all(ids.map(id => window.InspectoAPI.deleteMaterial(Number(id))));
+                  } catch (err) {
+                    showToast((err && err.message) || 'Permission denied', 'error');
+                    return;
+                  }
+                }
                 const numSet = new Set(ids.map(Number));
                 state.rawMaterials = state.rawMaterials.filter(m => !numSet.has(Number(m.id)));
                 state.batches.forEach(b => {
                   if (Array.isArray(b.materials)) b.materials = b.materials.filter(m => !numSet.has(Number(m.materialId)));
                 });
-                if (backendOnline && window.InspectoAPI) {
-                  await Promise.all(ids.map(id => window.InspectoAPI.deleteMaterial(Number(id)).catch(() => {})));
-                }
                 ui.selections.rawMaterials.clear();
                 saveState();
                 renderAll();
                 showToast('Removed ' + ids.length + ' raw material(s).', 'info');
               });
             } else if (group === 'boxes') {
+              if (!requirePerm('boxes:manage')) return;
               openConfirm('Delete ' + ids.length + ' Selected Box Label(s)?', 'Remove ' + ids.length + ' box label(s) from the packing log?', async () => {
+                if (backendOnline && window.InspectoAPI) {
+                  try {
+                    await Promise.all(ids.map(bc => window.InspectoAPI.deleteBox(bc)));
+                  } catch (err) {
+                    showToast((err && err.message) || 'Permission denied', 'error');
+                    return;
+                  }
+                }
                 const idSet = new Set(ids);
                 state.boxLabels = state.boxLabels.filter(b => !idSet.has(b.boxBarcode));
                 ui.currentBoxQueue = ui.currentBoxQueue.filter(bc => !idSet.has(bc));
-                if (backendOnline && window.InspectoAPI) {
-                  await Promise.all(ids.map(bc => window.InspectoAPI.deleteBox(bc).catch(() => {})));
-                }
                 ui.selections.boxes.clear();
                 saveState();
                 renderAll();
@@ -5416,13 +5528,19 @@
           }
           const delBoxBtn = e.target.closest('[data-del-box]');
           if (delBoxBtn) {
+            if (!requirePerm('boxes:manage')) return;
             const bc = delBoxBtn.dataset.delBox;
             openConfirm('Delete Box Label?', 'Remove box label ' + bc + ' from the packing log?', async () => {
+              if (backendOnline && window.InspectoAPI) {
+                try {
+                  await window.InspectoAPI.deleteBox(bc);
+                } catch (err) {
+                  showToast((err && err.message) || 'Permission denied', 'error');
+                  return;
+                }
+              }
               state.boxLabels = state.boxLabels.filter(b => b.boxBarcode !== bc);
               ui.currentBoxQueue = ui.currentBoxQueue.filter(x => x !== bc);
-              if (backendOnline && window.InspectoAPI) {
-                try { await window.InspectoAPI.deleteBox(bc); } catch (_) {}
-              }
               saveState();
               renderAll();
               showToast('Deleted box label ' + bc, 'info');
@@ -5494,10 +5612,18 @@
           }
           const delPiece = e.target.closest('[data-del-piece]');
           if (delPiece) {
+            if (!requirePerm('scan:delete')) return;
             const bc = delPiece.dataset.delPiece;
-            openConfirm('Delete Piece Record?', 'Remove barcode ' + bc + ' from the QC database?', () => {
+            openConfirm('Delete Piece Record?', 'Remove barcode ' + bc + ' from the QC database?', async () => {
+              if (backendOnline && window.InspectoAPI) {
+                try {
+                  await window.InspectoAPI.deletePiece(bc);
+                } catch (err) {
+                  showToast((err && err.message) || 'Permission denied', 'error');
+                  return;
+                }
+              }
               state.pieces = state.pieces.filter(p => p.barcode !== bc);
-              if (backendOnline && window.InspectoAPI) window.InspectoAPI.deletePiece(bc).catch(() => {});
               ui.currentBatchBarcodes = ui.currentBatchBarcodes.filter(x => x !== bc);
               saveState();
               renderAll();
@@ -5520,6 +5646,7 @@
           }
           const editM = e.target.closest('[data-edit-model]');
           if (editM) {
+            if (!requirePerm('models:manage')) return;
             const m = findModel(editM.dataset.editModel);
             if (!m) return;
             document.getElementById('model-modal-title').textContent = 'Edit Model ' + m.code;
@@ -5535,10 +5662,18 @@
           }
           const delM = e.target.closest('[data-del-model]');
           if (delM) {
+            if (!requirePerm('models:manage')) return;
             const code = delM.dataset.delModel;
-            openConfirm('Delete Model ' + code + '?', 'This removes ' + code + ' from the Models Database (existing scanned history is kept).', () => {
+            openConfirm('Delete Model ' + code + '?', 'This removes ' + code + ' from the Models Database (existing scanned history is kept).', async () => {
+              if (backendOnline && window.InspectoAPI) {
+                try {
+                  await window.InspectoAPI.deleteModel(code);
+                } catch (err) {
+                  showToast((err && err.message) || 'Permission denied', 'error');
+                  return;
+                }
+              }
               state.models = state.models.filter(m => m.code !== code);
-              if (backendOnline && window.InspectoAPI) window.InspectoAPI.deleteModel(code).catch(() => {});
               saveState();
               renderAll();
               showToast('Deleted model ' + code, 'info');
@@ -5547,22 +5682,29 @@
           }
           const editRm = e.target.closest('[data-edit-raw-mat]');
           if (editRm) {
+            if (!requirePerm('materials:manage')) return;
             const rm = state.rawMaterials.find(m => Number(m.id) === Number(editRm.dataset.editRawMat));
             if (rm) openRawMaterialModal(rm);
             return;
           }
           const delRm = e.target.closest('[data-del-raw-mat]');
           if (delRm) {
+            if (!requirePerm('materials:manage')) return;
             const id = Number(delRm.dataset.delRawMat);
             const rm = state.rawMaterials.find(m => Number(m.id) === id);
             openConfirm('Remove Raw Material?', 'Delete ' + (rm ? rm.code + ' — ' + rm.name : 'this material') + ' from the library? Previously scanned pieces keep their recorded snapshot.', async () => {
+              if (backendOnline && window.InspectoAPI) {
+                try {
+                  await window.InspectoAPI.deleteMaterial(id);
+                } catch (err) {
+                  showToast((err && err.message) || 'Permission denied', 'error');
+                  return;
+                }
+              }
               state.rawMaterials = state.rawMaterials.filter(m => Number(m.id) !== id);
               state.batches.forEach(b => {
                 if (Array.isArray(b.materials)) b.materials = b.materials.filter(m => Number(m.materialId) !== id);
               });
-              if (backendOnline && window.InspectoAPI) {
-                try { await window.InspectoAPI.deleteMaterial(id); } catch (_) {}
-              }
               saveState();
               renderAll();
               showToast('Removed raw material.', 'info');
@@ -5591,19 +5733,26 @@
           }
           const editBatch = e.target.closest('[data-edit-batch]');
           if (editBatch) {
+            if (!requirePerm('materials:manage')) return;
             const b = state.batches.find(x => x.productionNumber === editBatch.dataset.editBatch);
             if (b) openBatchModal(b);
             return;
           }
           const delBatch = e.target.closest('[data-del-batch]');
           if (delBatch) {
+            if (!requirePerm('materials:manage')) return;
             const pn = delBatch.dataset.delBatch;
             openConfirm('Delete Production Batch ' + pn + '?', 'Remove batch configuration ' + pn + '? Previously scanned pieces keep their production number and material snapshot.', async () => {
+              if (backendOnline && window.InspectoAPI) {
+                try {
+                  await window.InspectoAPI.deleteBatch(pn);
+                } catch (err) {
+                  showToast((err && err.message) || 'Permission denied', 'error');
+                  return;
+                }
+              }
               state.batches = state.batches.filter(x => x.productionNumber !== pn);
               if (state.activeProductionNumber === pn) state.activeProductionNumber = '';
-              if (backendOnline && window.InspectoAPI) {
-                try { await window.InspectoAPI.deleteBatch(pn); } catch (_) {}
-              }
               saveState();
               renderAll();
               showToast('Deleted production batch ' + pn, 'info');

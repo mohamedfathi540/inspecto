@@ -236,11 +236,11 @@
           <span id="active-batch-mats-badge" class="hidden px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-semibold"></span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" id="btn-edit-active-batch" disabled class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+          <button type="button" id="btn-edit-active-batch" data-perm="materials:manage" disabled class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
             <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
             <span data-i18n="configureMaterials">Configure Materials</span>
           </button>
-          <button type="button" id="btn-quick-new-batch" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+          <button type="button" id="btn-quick-new-batch" data-perm="materials:manage" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             <span data-i18n="newProdNum">New Production #</span>
           </button>
@@ -357,7 +357,7 @@
 
             <!-- Action Buttons -->
             <div class="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" id="btn-generate-labels" class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center justify-center gap-2 shadow-xs">
+              <button type="button" id="btn-generate-labels" data-perm="scan:create" class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center justify-center gap-2 shadow-xs">
                 <i data-lucide="barcode" class="w-4 h-4"></i>
                 <span data-i18n="btnGenerate">Generate Unique Barcodes</span>
               </button>
@@ -365,7 +365,7 @@
                 <i data-lucide="printer" class="w-3.5 h-3.5"></i>
                 <span data-i18n="btnPrintBatch">Print Batch</span>
               </button>
-              <button type="button" id="btn-scan-all-batch" disabled class="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-700 text-xs font-semibold transition flex items-center gap-1.5">
+              <button type="button" id="btn-scan-all-batch" data-perm="scan:create" disabled class="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-700 text-xs font-semibold transition flex items-center gap-1.5">
                 <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
                 <span data-i18n="btnScanAll">Scan All</span>
               </button>
@@ -457,16 +457,16 @@
                 <h3 data-i18n="recentScans" class="text-sm font-bold text-slate-900">Recent QC Scans</h3>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" id="btn-load-sample" data-i18n="loadSample" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition">Load Sample Shift</button>
-                <button type="button" id="btn-goto-report" data-i18n="viewFullReport" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition">View Full Report →</button>
+                <button type="button" id="btn-load-sample" data-perm="scan:create" data-i18n="loadSample" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition">Load Sample Shift</button>
+                <button type="button" id="btn-goto-report" data-perm="reports:view" data-i18n="viewFullReport" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition">View Full Report →</button>
               </div>
             </div>
             <div id="bulk-bar-recentScans" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="font-semibold text-blue-800"><span data-bulk-count="recentScans">0</span> selected</span>
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" id="btn-bulk-defect-recentScans" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Set Defect Reason</button>
+                <button type="button" id="btn-bulk-defect-recentScans" data-perm="scan:create" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Set Defect Reason</button>
                 <button type="button" data-bulk-clear="recentScans" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
-                <button type="button" data-bulk-delete="recentScans" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+                <button type="button" data-bulk-delete="recentScans" data-perm="scan:delete" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
               </div>
             </div>
             <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
@@ -542,11 +542,11 @@
         <div id="bulk-bar-registry" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-semibold text-blue-800"><span data-bulk-count="registry">0</span> selected</span>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="btn-bulk-defect-registry" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Set Defect Reason</button>
+            <button type="button" id="btn-bulk-defect-registry" data-perm="scan:create" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Set Defect Reason</button>
             <button type="button" id="btn-bulk-print-registry" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Print Selected</button>
-            <button type="button" id="btn-bulk-scan-registry" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Scan Selected</button>
+            <button type="button" id="btn-bulk-scan-registry" data-perm="scan:create" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Scan Selected</button>
             <button type="button" data-bulk-clear="registry" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
-            <button type="button" data-bulk-delete="registry" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+            <button type="button" data-bulk-delete="registry" data-perm="scan:delete" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -732,7 +732,7 @@
                     <h3 id="da-day-title" class="text-base font-extrabold font-mono text-slate-900">2026-12-23</h3>
                     <p id="da-day-sub" class="text-xs text-slate-500">0 models inspected</p>
                   </div>
-                  <button type="button" id="btn-da-export-xlsx" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+                  <button type="button" id="btn-da-export-xlsx" data-perm="reports:export" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
                     <span>Export Day Excel (.xlsx)</span>
                   </button>
@@ -858,14 +858,14 @@
         <div id="bulk-bar-models" class="hidden px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-semibold text-blue-800"><span data-bulk-count="models">0</span> model(s) selected</span>
           <div class="flex flex-wrap items-center gap-2">
-            <select id="bulk-models-material-select" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium">
+            <select id="bulk-models-material-select" data-perm="models:manage" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium">
               <option value="Foam">Foam</option>
               <option value="Memory Foam">Memory Foam</option>
               <option value="Micro Fiber">Micro Fiber</option>
             </select>
-            <button type="button" id="btn-bulk-edit-models" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">Set Material</button>
+            <button type="button" id="btn-bulk-edit-models" data-perm="models:manage" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">Set Material</button>
             <button type="button" data-bulk-clear="models" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
-            <button type="button" data-bulk-delete="models" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+            <button type="button" data-bulk-delete="models" data-perm="models:manage" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
           </div>
         </div>
 
@@ -921,9 +921,9 @@
         <div id="bulk-bar-batches" class="hidden px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-semibold text-blue-800"><span data-bulk-count="batches">0</span> batch(es) selected</span>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="btn-bulk-archive-batches" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Archive Selected</button>
+            <button type="button" id="btn-bulk-archive-batches" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Archive Selected</button>
             <button type="button" data-bulk-clear="batches" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
-            <button type="button" data-bulk-delete="batches" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+            <button type="button" data-bulk-delete="batches" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
           </div>
         </div>
 
@@ -977,15 +977,15 @@
         <div id="bulk-bar-rawMaterials" class="hidden px-4 py-2 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-semibold text-indigo-800"><span data-bulk-count="rawMaterials">0</span> material(s) selected</span>
           <div class="flex flex-wrap items-center gap-2">
-            <select id="bulk-rm-cat-select" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium">
+            <select id="bulk-rm-cat-select" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-medium">
               <option value="Foam">Foam</option>
               <option value="Memory Foam">Memory Foam</option>
               <option value="Both">Both</option>
               <option value="Micro Fiber">Micro Fiber</option>
             </select>
-            <button type="button" id="btn-bulk-edit-rm" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">Set Category</button>
+            <button type="button" id="btn-bulk-edit-rm" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">Set Category</button>
             <button type="button" data-bulk-clear="rawMaterials" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
-            <button type="button" data-bulk-delete="rawMaterials" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Remove Selected</button>
+            <button type="button" data-bulk-delete="rawMaterials" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Remove Selected</button>
           </div>
         </div>
 
@@ -1030,7 +1030,7 @@
               <option value="G2_ONLY">Second Grade (G2) Only</option>
               <option value="SC_ONLY">Scrap (SC) Only</option>
             </select>
-            <button type="button" id="btn-generate-all-plan-boxes" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
+            <button type="button" id="btn-generate-all-plan-boxes" data-perm="boxes:manage" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
               <i data-lucide="package-check" class="w-3.5 h-3.5"></i>
               <span>Generate All Needed Boxes</span>
             </button>
@@ -1101,7 +1101,7 @@
               <div class="flex items-center gap-1.5">
                 <span class="text-[11px] font-semibold text-slate-500">Std Box Qty:</span>
                 <input type="number" id="box-std-qty-inline" min="1" max="10000" placeholder="Empty" class="w-20 px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono font-bold text-center focus:outline-none focus:ring-2 focus:ring-blue-500" title="Standard number of pieces per box for this model (editable)">
-                <button type="button" id="btn-save-std-box-qty" class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold transition">Save Std</button>
+                <button type="button" id="btn-save-std-box-qty" data-perm="models:manage" class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold transition">Save Std</button>
               </div>
             </div>
 
@@ -1165,7 +1165,7 @@
 
             <!-- Action Buttons -->
             <div class="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" id="btn-generate-boxes" class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center justify-center gap-2 shadow-xs">
+              <button type="button" id="btn-generate-boxes" data-perm="boxes:manage" class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center justify-center gap-2 shadow-xs">
                 <i data-lucide="package-plus" class="w-4 h-4"></i>
                 <span>Generate Box Label(s)</span>
               </button>
@@ -1205,7 +1205,7 @@
               <div class="flex items-center gap-2">
                 <button type="button" id="btn-bulk-print-boxes" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Print Selected</button>
                 <button type="button" data-bulk-clear="boxes" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Clear</button>
-                <button type="button" data-bulk-delete="boxes" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
+                <button type="button" data-bulk-delete="boxes" data-perm="boxes:manage" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">Delete Selected</button>
               </div>
             </div>
             <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
@@ -1642,8 +1642,8 @@
           <span id="bd-cat-badge" class="px-2 py-0.5 rounded-full border text-[10px] font-semibold"></span>
         </div>
         <div class="flex items-center gap-2">
-          <button type="button" id="btn-bd-configure" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold">Edit / Materials</button>
-          <button type="button" id="btn-bd-archive-toggle" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Archive Order</button>
+          <button type="button" id="btn-bd-configure" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold">Edit / Materials</button>
+          <button type="button" id="btn-bd-archive-toggle" data-perm="materials:manage" class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold">Archive Order</button>
           <button type="button" id="btn-close-bd-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
