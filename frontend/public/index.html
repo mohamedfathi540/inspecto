@@ -11,6 +11,11 @@
         if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
         }
+        var lang = localStorage.getItem('inspecto_lang');
+        if (lang === 'ar') {
+          document.documentElement.lang = 'ar';
+          document.documentElement.dir = 'rtl';
+        }
       } catch (_) {}
     })();
   </script>
@@ -19,7 +24,7 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -38,42 +43,49 @@
         <div>
           <div class="flex items-center gap-1.5">
             <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap leading-none">Inspecto</h1>
-            <span class="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold uppercase tracking-wider border border-blue-200">Foam Line</span>
+            <span data-i18n="foamLine" class="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold uppercase tracking-wider border border-blue-200">Foam Line</span>
           </div>
-          <p class="text-[11px] text-slate-500 hidden sm:block leading-tight mt-0.5">Foam Injection QC &amp; Traceability</p>
+          <p data-i18n="appSubtitle" class="text-[11px] text-slate-500 hidden sm:block leading-tight mt-0.5">Foam Injection QC &amp; Traceability</p>
         </div>
       </div>
 
       <nav class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl" aria-label="Main workspace tabs">
         <button type="button" data-tab="workstation" class="tab-btn active px-2.5 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i>
-          <span>Print &amp; Scan</span>
+          <span data-i18n="tabWorkstation">Print &amp; Scan</span>
         </button>
         <button type="button" data-tab="lookup" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="search" class="w-3.5 h-3.5"></i>
-          <span>Piece Traceability</span>
+          <span data-i18n="tabLookup">Piece Traceability</span>
         </button>
         <button type="button" data-tab="report" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i>
-          <span>End-of-Day Report</span>
+          <span data-i18n="tabReport">End-of-Day Report</span>
         </button>
         <button type="button" data-tab="models" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="database" class="w-3.5 h-3.5"></i>
-          <span>Models DB</span>
+          <span data-i18n="tabModels">Models DB</span>
           <span id="nav-models-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">56</span>
         </button>
         <button type="button" data-tab="materials" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-          <span>Materials &amp; Batches</span>
+          <span data-i18n="tabMaterials">Materials &amp; Batches</span>
           <span id="nav-materials-count" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">0</span>
         </button>
         <button type="button" data-tab="control-sheet" class="tab-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
-          <span>Control Sheet</span>
+          <span data-i18n="tabControlSheet">Control Sheet</span>
         </button>
       </nav>
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700" title="System Language / لغة النظام">
+          <i data-lucide="languages" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+          <select id="lang-select" aria-label="System Language" class="bg-transparent border-0 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer pr-1">
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </div>
         <button type="button" id="btn-sound-toggle" title="Toggle Scanner Beep Audio" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-600 hover:text-slate-900 transition whitespace-nowrap flex items-center gap-1.5">
           <i data-lucide="volume-2" class="w-3.5 h-3.5 text-emerald-600"></i>
           <span id="sound-toggle-label" class="hidden md:inline">Beep On</span>
@@ -102,7 +114,7 @@
       <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 no-print">
         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 flex items-center justify-between">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Scanned Today</p>
+            <p data-i18n="kpiScannedToday" class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Scanned Today</p>
             <p id="kpi-today-total" class="text-2xl font-bold text-slate-900 mt-0.5">0</p>
           </div>
           <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -111,7 +123,7 @@
         </div>
         <div class="bg-white rounded-2xl border border-emerald-200/80 p-3.5 flex items-center justify-between">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">First Grade (G1)</p>
+            <p data-i18n="kpiFirstGrade" class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">First Grade (G1)</p>
             <div class="flex items-baseline gap-2 mt-0.5">
               <p id="kpi-today-g1" class="text-2xl font-bold text-emerald-700">0</p>
               <span id="kpi-today-yield" class="text-xs font-semibold text-emerald-600">0%</span>
@@ -123,7 +135,7 @@
         </div>
         <div class="bg-white rounded-2xl border border-amber-200/80 p-3.5 flex items-center justify-between">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Second Grade (G2)</p>
+            <p data-i18n="kpiSecondGrade" class="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Second Grade (G2)</p>
             <p id="kpi-today-g2" class="text-2xl font-bold text-amber-700 mt-0.5">0</p>
           </div>
           <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -132,7 +144,7 @@
         </div>
         <div class="bg-white rounded-2xl border border-rose-200/80 p-3.5 flex items-center justify-between">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Scrap (SC)</p>
+            <p data-i18n="kpiScrap" class="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Scrap (SC)</p>
             <p id="kpi-today-sc" class="text-2xl font-bold text-rose-700 mt-0.5">0</p>
           </div>
           <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -141,7 +153,7 @@
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 flex items-center justify-between col-span-2 lg:col-span-1">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Printed / Pending</p>
+            <p data-i18n="kpiPending" class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Printed / Pending</p>
             <p id="kpi-today-pending" class="text-2xl font-bold text-slate-900 mt-0.5">0</p>
           </div>
           <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
@@ -158,8 +170,8 @@
               <i data-lucide="package-check" class="w-4 h-4"></i>
             </div>
             <div>
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Active Production Number</p>
-              <p id="active-batch-subtitle" class="text-[11px] text-slate-500">Stamped on generated &amp; scanned pieces (hidden on barcode)</p>
+              <p data-i18n="activeProdNum" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Active Production Number</p>
+              <p id="active-batch-subtitle" data-i18n="activeBatchSub" class="text-[11px] text-slate-500">Stamped on generated &amp; scanned pieces (hidden on barcode)</p>
             </div>
           </div>
           <select id="active-batch-select" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-mono font-bold min-w-[200px] focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -170,11 +182,11 @@
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" id="btn-edit-active-batch" disabled class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
             <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-            <span>Configure Materials</span>
+            <span data-i18n="configureMaterials">Configure Materials</span>
           </button>
           <button type="button" id="btn-quick-new-batch" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            <span>New Production #</span>
+            <span data-i18n="newProdNum">New Production #</span>
           </button>
         </div>
       </div>
@@ -187,7 +199,7 @@
           <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="printer" class="w-4 h-4 text-blue-600"></i>
-              <h2 class="text-sm font-bold text-slate-900">1. Generate &amp; Print Piece Barcodes</h2>
+              <h2 data-i18n="genTitle" class="text-sm font-bold text-slate-900">1. Generate &amp; Print Piece Barcodes</h2>
             </div>
             <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">MODEL-MMYYDD-GRADE-SEQ</span>
           </div>
@@ -205,14 +217,14 @@
             <!-- Model Search & Dropdown -->
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div class="sm:col-span-5">
-                <label for="gen-model-search" class="block text-xs font-semibold text-slate-700 mb-1">Filter Model</label>
+                <label for="gen-model-search" data-i18n="filterModel" class="block text-xs font-semibold text-slate-700 mb-1">Filter Model</label>
                 <div class="relative">
-                  <input type="text" id="gen-model-search" placeholder="Search HT101L, Pillow, مخدة..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <input type="text" id="gen-model-search" data-i18n-placeholder="filterModelPh" placeholder="Search HT101L, Pillow, مخدة..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
                   <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none"></i>
                 </div>
               </div>
               <div class="sm:col-span-7">
-                <label for="gen-model-select" class="block text-xs font-semibold text-slate-700 mb-1">Select Product Model</label>
+                <label for="gen-model-select" data-i18n="selectModel" class="block text-xs font-semibold text-slate-700 mb-1">Select Product Model</label>
                 <select id="gen-model-select" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
               </div>
             </div>
@@ -229,7 +241,7 @@
 
             <!-- QC Grade Selector (Embedded in Barcode!) -->
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1.5">QC Category (Encoded Inside Piece Barcode)</label>
+              <label data-i18n="qcCategoryLabel" class="block text-xs font-semibold text-slate-700 mb-1.5">QC Category (Encoded Inside Piece Barcode)</label>
               <div class="grid grid-cols-3 gap-2">
                 <button type="button" data-grade="G1" class="grade-btn px-3 py-2.5 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold transition flex flex-col items-center gap-0.5">
                   <span class="flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> First Grade</span>
@@ -249,15 +261,15 @@
             <!-- Production Date, Quantity, Label Size -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label for="gen-prod-date" class="block text-xs font-semibold text-slate-700 mb-1">Production Date</label>
+                <label for="gen-prod-date" data-i18n="prodDate" class="block text-xs font-semibold text-slate-700 mb-1">Production Date</label>
                 <input type="date" id="gen-prod-date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
               </div>
               <div>
-                <label for="gen-qty" class="block text-xs font-semibold text-slate-700 mb-1">Number of Pieces</label>
+                <label for="gen-qty" data-i18n="numPieces" class="block text-xs font-semibold text-slate-700 mb-1">Number of Pieces</label>
                 <input type="number" id="gen-qty" min="1" max="100" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
               </div>
               <div>
-                <label for="gen-label-size" class="block text-xs font-semibold text-slate-700 mb-1">Thermal Label Size</label>
+                <label for="gen-label-size" data-i18n="labelSize" class="block text-xs font-semibold text-slate-700 mb-1">Thermal Label Size</label>
                 <select id="gen-label-size" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
                   <option value="50x25">50 × 25 mm (Standard)</option>
                   <option value="60x30" selected>60 × 30 mm (Medium)</option>
@@ -291,15 +303,15 @@
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <button type="button" id="btn-generate-labels" class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center justify-center gap-2 shadow-xs">
                 <i data-lucide="barcode" class="w-4 h-4"></i>
-                <span>Generate Unique Barcodes</span>
+                <span data-i18n="btnGenerate">Generate Unique Barcodes</span>
               </button>
               <button type="button" id="btn-print-batch" disabled class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition flex items-center gap-1.5">
                 <i data-lucide="printer" class="w-3.5 h-3.5"></i>
-                <span>Print Batch</span>
+                <span data-i18n="btnPrintBatch">Print Batch</span>
               </button>
               <button type="button" id="btn-scan-all-batch" disabled class="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-700 text-xs font-semibold transition flex items-center gap-1.5">
                 <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
-                <span>Scan All</span>
+                <span data-i18n="btnScanAll">Scan All</span>
               </button>
             </div>
 
@@ -326,26 +338,26 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <i data-lucide="scan-barcode" class="w-4 h-4 text-emerald-600"></i>
-                  <h2 class="text-sm font-bold text-slate-900">2. Scan Piece Barcode (USB HID Ready)</h2>
+                  <h2 data-i18n="scanTitle" class="text-sm font-bold text-slate-900">2. Scan Piece Barcode (USB HID Ready)</h2>
                 </div>
                 <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
-                  <button type="button" data-scan-mode="record" class="mode-btn active px-2.5 py-1 rounded-md text-[11px] font-semibold transition">Record QC Scan</button>
-                  <button type="button" data-scan-mode="lookup" class="mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 transition">Lookup Only</button>
+                  <button type="button" data-scan-mode="record" data-i18n="modeRecord" class="mode-btn active px-2.5 py-1 rounded-md text-[11px] font-semibold transition">Record QC Scan</button>
+                  <button type="button" data-scan-mode="lookup" data-i18n="modeLookup" class="mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 transition">Lookup Only</button>
                 </div>
               </div>
               <!-- Screen-Free 1-Scan Command Controls -->
               <div class="flex flex-wrap items-center gap-2 pt-0.5">
                 <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 text-[11px] font-semibold text-blue-800 cursor-pointer select-none">
                   <input type="checkbox" id="chk-kiosk-mode" class="rounded border-blue-300 text-blue-600 focus:ring-blue-500">
-                  <span>Screen-Free Kiosk Mode</span>
+                  <span data-i18n="kioskMode">Screen-Free Kiosk Mode</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/70 text-[11px] font-semibold text-emerald-800 cursor-pointer select-none">
                   <input type="checkbox" id="chk-autoprint-cmd" checked class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500">
-                  <span>Auto-Print on 1-Scan Command</span>
+                  <span data-i18n="autoPrintCmd">Auto-Print on 1-Scan Command</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50/70 text-[11px] font-semibold text-indigo-800 cursor-pointer select-none">
                   <input type="checkbox" id="chk-voice-readout" checked class="rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500">
-                  <span>Voice Readout</span>
+                  <span data-i18n="voiceReadout">Voice Readout</span>
                 </label>
               </div>
             </div>
@@ -353,21 +365,21 @@
             <div class="p-5 space-y-4">
               <form id="scanner-form" class="flex flex-col sm:flex-row gap-2">
                 <div class="relative flex-1">
-                  <input type="text" id="scanner-input" autocomplete="off" spellcheck="false" placeholder="Focus here &amp; scan barcode (e.g. HT101L-122622-G1-0001) + Enter" class="w-full pl-10 pr-3 py-3 rounded-xl border-2 border-blue-500 bg-blue-50/40 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <input type="text" id="scanner-input" autocomplete="off" spellcheck="false" data-i18n-placeholder="scannerPh" placeholder="Focus here &amp; scan barcode (e.g. HT101L-122622-G1-0001) + Enter" class="w-full pl-10 pr-3 py-3 rounded-xl border-2 border-blue-500 bg-blue-50/40 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
                   <i data-lucide="scan-line" class="w-4 h-4 text-blue-600 absolute left-3.5 top-3.5 pointer-events-none"></i>
                 </div>
                 <button type="submit" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 shadow-xs">
                   <i data-lucide="corner-down-left" class="w-4 h-4"></i>
-                  <span>Submit Scan</span>
+                  <span data-i18n="btnSubmitScan">Submit Scan</span>
                 </button>
               </form>
 
               <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                 <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
                   <input type="checkbox" id="chk-autofocus" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                  <span>Keep scanner box focused after each scan</span>
+                  <span data-i18n="keepFocused">Keep scanner box focused after each scan</span>
                 </label>
-                <span>Supports any 1D USB scanner (Code 128 + Enter)</span>
+                <span data-i18n="scannerSupport">Supports any 1D USB scanner (Code 128 + Enter)</span>
               </div>
 
               <!-- Last Scan Result Banner -->
@@ -380,11 +392,11 @@
             <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <i data-lucide="history" class="w-4 h-4 text-slate-600"></i>
-                <h3 class="text-sm font-bold text-slate-900">Recent QC Scans</h3>
+                <h3 data-i18n="recentScans" class="text-sm font-bold text-slate-900">Recent QC Scans</h3>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" id="btn-load-sample" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition">Load Sample Shift</button>
-                <button type="button" id="btn-goto-report" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition">View Full Report →</button>
+                <button type="button" id="btn-load-sample" data-i18n="loadSample" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition">Load Sample Shift</button>
+                <button type="button" id="btn-goto-report" data-i18n="viewFullReport" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition">View Full Report →</button>
               </div>
             </div>
             <div id="bulk-bar-recentScans" class="hidden px-4 py-2 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -428,17 +440,17 @@
           <div>
             <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="search" class="w-4 h-4 text-blue-600"></i>
-              <span>Piece Barcode Traceability Lookup</span>
+              <span data-i18n="lookupTitle">Piece Barcode Traceability Lookup</span>
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Scan or paste any piece barcode to inspect Production Date, QC Inspect Date, Model Number, Material, and Grade.</p>
+            <p data-i18n="lookupSub" class="text-xs text-slate-500 mt-0.5">Scan or paste any piece barcode to inspect Production Date, QC Inspect Date, Model Number, Material, and Grade.</p>
           </div>
         </div>
 
         <form id="lookup-form" class="flex flex-col sm:flex-row gap-2">
-          <input type="text" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="Scan or enter piece barcode (e.g. HT101L-122622-G1-0001)" class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-blue-500 text-sm font-mono font-bold focus:outline-none">
+          <input type="text" id="lookup-input" autocomplete="off" spellcheck="false" data-i18n-placeholder="lookupPh" placeholder="Scan or enter piece barcode (e.g. HT101L-122622-G1-0001)" class="flex-1 px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-blue-500 text-sm font-mono font-bold focus:outline-none">
           <button type="submit" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
             <i data-lucide="search" class="w-4 h-4"></i>
-            <span>Trace Piece</span>
+            <span data-i18n="btnTrace">Trace Piece</span>
           </button>
         </form>
 
@@ -449,9 +461,9 @@
       <!-- Master Piece Registry -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-sm font-bold text-slate-900">All Recorded &amp; Printed Pieces (<span id="registry-count">0</span>)</h3>
+          <h3 class="text-sm font-bold text-slate-900"><span data-i18n="registryTitle">All Recorded &amp; Printed Pieces</span> (<span id="registry-count">0</span>)</h3>
           <div class="flex flex-wrap items-center gap-2">
-            <input type="text" id="registry-search" placeholder="Filter barcode or model..." class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs">
+            <input type="text" id="registry-search" data-i18n-placeholder="filterBarcodePh" placeholder="Filter barcode or model..." class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs">
             <select id="registry-grade-filter" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs">
               <option value="ALL">All Grades</option>
               <option value="G1">First Grade (G1)</option>
@@ -503,35 +515,35 @@
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-wrap items-end justify-between gap-3 no-print">
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <label for="report-date-type" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Group By Date</label>
+            <label for="report-date-type" data-i18n="groupByDate" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Group By Date</label>
             <select id="report-date-type" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">
-              <option value="qcDate" selected>QC Inspection Date</option>
-              <option value="prodDate">Production Date</option>
+              <option value="qcDate" data-i18n="qcInspectDateOpt" selected>QC Inspection Date</option>
+              <option value="prodDate" data-i18n="prodDateOpt">Production Date</option>
             </select>
           </div>
           <div>
-            <label for="report-date" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Report Date</label>
+            <label for="report-date" data-i18n="reportDate" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Report Date</label>
             <input type="date" id="report-date" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">
           </div>
           <div>
-            <label for="report-material" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Material</label>
+            <label for="report-material" data-i18n="materialCol" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Material</label>
             <select id="report-material" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">
-              <option value="ALL">All Materials</option>
+              <option value="ALL" data-i18n="allMaterials">All Materials</option>
               <option value="Foam">Foam</option>
               <option value="Memory Foam">Memory Foam</option>
               <option value="Micro Fiber">Micro Fiber</option>
             </select>
           </div>
-          <button type="button" id="btn-report-all-dates" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">All Dates</button>
+          <button type="button" id="btn-report-all-dates" data-i18n="allDates" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">All Dates</button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" id="btn-export-csv" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-            <span>Export Excel (.xlsx)</span>
+            <span data-i18n="exportExcel">Export Excel (.xlsx)</span>
           </button>
           <button type="button" id="btn-print-report" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="printer" class="w-3.5 h-3.5"></i>
-            <span>Print Report</span>
+            <span data-i18n="printReport">Print Report</span>
           </button>
         </div>
       </div>
@@ -614,13 +626,13 @@
           <div>
             <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="database" class="w-4 h-4 text-blue-600"></i>
-              <span>Product Models START Database</span>
+              <span data-i18n="modelsTitle">Product Models START Database</span>
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Pre-loaded with all 56 models across Foam, Memory Foam, and Micro Fiber. Add new molds anytime.</p>
+            <p data-i18n="modelsSub" class="text-xs text-slate-500 mt-0.5">Pre-loaded with all 56 models across Foam, Memory Foam, and Micro Fiber. Add new molds anytime.</p>
           </div>
           <button type="button" id="btn-open-add-model" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="plus" class="w-4 h-4"></i>
-            <span>Add New Model</span>
+            <span data-i18n="btnAddModel">Add New Model</span>
           </button>
         </div>
 
@@ -677,13 +689,13 @@
           <div>
             <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="package-check" class="w-4 h-4 text-blue-600"></i>
-              <span>Production Batches &amp; Material Configuration</span>
+              <span data-i18n="batchesTitle">Production Batches &amp; Material Configuration</span>
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Define production numbers and configure which raw materials are used in each batch. Material data is never printed on barcodes — it is revealed when a piece is scanned.</p>
+            <p data-i18n="batchesSub" class="text-xs text-slate-500 mt-0.5">Define production numbers and configure which raw materials are used in each batch. Material data is never printed on barcodes — it is revealed when a piece is scanned.</p>
           </div>
           <button type="button" id="btn-open-add-batch" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="plus" class="w-4 h-4"></i>
-            <span>Add Production Batch</span>
+            <span data-i18n="btnAddBatch">Add Production Batch</span>
           </button>
         </div>
 
@@ -718,13 +730,13 @@
           <div>
             <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
-              <span>Raw Materials Library (Foam &amp; Memory Foam)</span>
+              <span data-i18n="rawMatsTitle">Raw Materials Library (Foam &amp; Memory Foam)</span>
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Add, edit, or remove raw materials (polyols, isocyanates, catalysts, additives) used in Foam and Memory Foam production.</p>
+            <p data-i18n="rawMatsSub" class="text-xs text-slate-500 mt-0.5">Add, edit, or remove raw materials (polyols, isocyanates, catalysts, additives) used in Foam and Memory Foam production.</p>
           </div>
           <button type="button" id="btn-open-add-material" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-xs">
             <i data-lucide="plus" class="w-4 h-4"></i>
-            <span>Add Material</span>
+            <span data-i18n="btnAddMaterial">Add Material</span>
           </button>
         </div>
 
@@ -785,13 +797,13 @@
           <div>
             <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="grid-3x3" class="w-4 h-4 text-blue-600"></i>
-              <span>Printable 1-Scan Command Control Sheet (A4)</span>
+              <span data-i18n="csTitle">Printable 1-Scan Command Control Sheet (A4)</span>
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Select your daily active models below, then print &amp; laminate the A4 sheet. Scanning any barcode immediately records the piece and prints its thermal label.</p>
+            <p data-i18n="csSub" class="text-xs text-slate-500 mt-0.5">Select your daily active models below, then print &amp; laminate the A4 sheet. Scanning any barcode immediately records the piece and prints its thermal label.</p>
           </div>
           <button type="button" id="btn-print-control-sheet" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition flex items-center gap-2 shadow-xs">
             <i data-lucide="printer" class="w-4 h-4"></i>
-            <span>Print Laminated Control Sheet (A4)</span>
+            <span data-i18n="btnPrintCs">Print Laminated Control Sheet (A4)</span>
           </button>
         </div>
 
@@ -1039,7 +1051,7 @@
   <div id="defect-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="defect-modal-title" class="text-sm font-bold text-slate-900">Set Defect Reason (G2 / Scrap)</h3>
+        <h3 id="defect-modal-title" data-i18n="defectModalTitle" class="text-sm font-bold text-slate-900">Set Defect Reason (G2 / Scrap)</h3>
         <button type="button" id="btn-close-defect-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
@@ -1047,7 +1059,7 @@
       <form id="defect-modal-form" class="p-5 space-y-3.5">
         <div id="defect-modal-target" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-800"></div>
         <div>
-          <label for="defect-modal-select" class="block text-xs font-semibold text-slate-700 mb-1">Select Reason (Why G2 / Scrap?)</label>
+          <label for="defect-modal-select" data-i18n="selectReasonLabel" class="block text-xs font-semibold text-slate-700 mb-1">Select Reason (Why G2 / Scrap?)</label>
           <select id="defect-modal-select" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
             <option value="">— Choose a standard reason —</option>
             <option value="Air Bubbles / Void">Air Bubbles / Void (فقاعات هواء)</option>
@@ -1061,16 +1073,16 @@
           </select>
         </div>
         <div>
-          <label for="defect-modal-custom" class="block text-xs font-semibold text-slate-700 mb-1">Or Type Custom Reason</label>
-          <input type="text" id="defect-modal-custom" placeholder="Type why this piece is G2 or Scrap..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <label for="defect-modal-custom" data-i18n="typeCustomReasonLabel" class="block text-xs font-semibold text-slate-700 mb-1">Or Type Custom Reason</label>
+          <input type="text" id="defect-modal-custom" data-i18n-placeholder="typeCustomReasonPh" placeholder="Type why this piece is G2 or Scrap..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
         <div>
-          <label for="defect-modal-notes" class="block text-xs font-semibold text-slate-700 mb-1">Inspector Note (Optional)</label>
+          <label for="defect-modal-notes" data-i18n="inspectorNoteOpt" class="block text-xs font-semibold text-slate-700 mb-1">Inspector Note (Optional)</label>
           <input type="text" id="defect-modal-notes" placeholder="e.g. Mold #4 left corner, shift B" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" id="btn-cancel-defect-modal" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">Save Reason</button>
+          <button type="button" id="btn-cancel-defect-modal" data-i18n="cancel" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" data-i18n="saveReason" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">Save Reason</button>
         </div>
       </form>
     </div>
@@ -1088,6 +1100,7 @@
     </div>
   </div>
 
+  <script src="js/i18n.js"></script>
   <script src="js/api.js"></script>
   <script src="js/app.js"></script>
 </body>

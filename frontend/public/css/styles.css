@@ -2,6 +2,34 @@ body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
     }
 
+    html[dir="rtl"] body {
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    html[dir="rtl"] table.text-left {
+      text-align: right;
+    }
+
+    html[dir="rtl"] .pl-8 {
+      padding-left: 0.75rem !important;
+      padding-right: 2rem !important;
+    }
+
+    html[dir="rtl"] .pl-10 {
+      padding-left: 0.75rem !important;
+      padding-right: 2.5rem !important;
+    }
+
+    html[dir="rtl"] .left-2\.5 {
+      left: auto !important;
+      right: 0.625rem !important;
+    }
+
+    html[dir="rtl"] .left-3\.5 {
+      left: auto !important;
+      right: 0.875rem !important;
+    }
+
     .tab-btn.active {
       background: #1e293b;
       color: #ffffff;

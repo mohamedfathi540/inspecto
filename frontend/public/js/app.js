@@ -2250,7 +2250,8 @@
 
       function updateThemeUI() {
         const isDark = document.documentElement.classList.contains('dark');
-        document.getElementById('theme-toggle-label').textContent = isDark ? 'Light' : 'Dark';
+        const tr = (k, fb) => (window.InspectoI18n ? window.InspectoI18n.t(k) : fb);
+        document.getElementById('theme-toggle-label').textContent = isDark ? tr('themeLight', 'Light') : tr('themeDark', 'Dark');
         document.getElementById('theme-toggle-icon').innerHTML = isDark
           ? '<i data-lucide="sun" class="w-3.5 h-3.5 text-amber-400"></i>'
           : '<i data-lucide="moon" class="w-3.5 h-3.5"></i>';
@@ -2261,7 +2262,8 @@
       function updateSoundUI() {
         const btn = document.getElementById('btn-sound-toggle');
         const lbl = document.getElementById('sound-toggle-label');
-        lbl.textContent = state.soundOn ? 'Beep On' : 'Muted';
+        const tr = (k, fb) => (window.InspectoI18n ? window.InspectoI18n.t(k) : fb);
+        lbl.textContent = state.soundOn ? tr('beepOn', 'Beep On') : tr('beepMuted', 'Muted');
         const icon = btn.querySelector('svg, i');
         if (icon) {
           icon.outerHTML = state.soundOn
@@ -2296,6 +2298,19 @@
         document.querySelectorAll('.tab-btn').forEach(btn => {
           btn.addEventListener('click', () => switchTab(btn.dataset.tab));
         });
+
+        // Language Selector (English / Arabic)
+        const langSelect = document.getElementById('lang-select');
+        if (langSelect && window.InspectoI18n) {
+          langSelect.value = window.InspectoI18n.getLang();
+          langSelect.addEventListener('change', (e) => {
+            window.InspectoI18n.setLang(e.target.value);
+            updateThemeUI();
+            updateSoundUI();
+            renderAll();
+            showToast(window.InspectoI18n.t('langSwitched'), 'info');
+          });
+        }
 
         // Theme & Sound
         document.getElementById('btn-theme-toggle').addEventListener('click', () => {
@@ -3189,6 +3204,7 @@
       document.getElementById('gen-prod-date').value = today;
       document.getElementById('report-date').value = today;
       bindEvents();
+      if (window.InspectoI18n) window.InspectoI18n.applyTranslations(document);
       updateThemeUI();
       updateSoundUI();
       renderAll();
