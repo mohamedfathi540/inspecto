@@ -7,6 +7,11 @@ services:
       - DB_PATH=/app/data/inspecto.db
       - APP_ENV=${APP_ENV:-production}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8086}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-480}
+      - INITIAL_ADMIN_USERNAME=${INITIAL_ADMIN_USERNAME:-admin}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD}
+      - INITIAL_ADMIN_FULL_NAME=${INITIAL_ADMIN_FULL_NAME:-System Administrator}
     volumes:
       - inspecto_data:/app/data
 

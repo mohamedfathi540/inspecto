@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +14,13 @@ class Settings(BaseSettings):
         "http://localhost:8086,http://localhost:5186,"
         "http://127.0.0.1:8086,http://127.0.0.1:5186"
     )
+
+    # Internal Authentication & RBAC
+    JWT_SECRET: Optional[str] = None
+    JWT_EXPIRE_MINUTES: int = 480  # 8-hour shift default
+    INITIAL_ADMIN_USERNAME: str = "admin"
+    INITIAL_ADMIN_PASSWORD: Optional[str] = None
+    INITIAL_ADMIN_FULL_NAME: str = "System Administrator"
 
     model_config = SettingsConfigDict(
         env_file=str(_ROOT_ENV),

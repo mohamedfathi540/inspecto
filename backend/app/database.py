@@ -135,6 +135,41 @@ def init_db() -> None:
             created_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_uuid TEXT UNIQUE NOT NULL,
+            username TEXT UNIQUE NOT NULL,
+            full_name TEXT NOT NULL,
+            hashed_password TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'operator',
+            permissions_json TEXT NOT NULL DEFAULT '[]',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            token_version INTEGER NOT NULL DEFAULT 1,
+            last_login_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username);
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+            actor_username TEXT NOT NULL,
+            actor_full_name TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT,
+            details_json TEXT,
+            ip_address TEXT,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_audit_created_at ON audit_logs(created_at);
+        CREATE INDEX IF NOT EXISTS ix_audit_actor_username ON audit_logs(actor_username);
+        CREATE INDEX IF NOT EXISTS ix_audit_action ON audit_logs(action);
+        CREATE INDEX IF NOT EXISTS ix_audit_entity_type ON audit_logs(entity_type);
+
         CREATE INDEX IF NOT EXISTS ix_pieces_qc_date ON piece_barcodes(qc_date);
         CREATE INDEX IF NOT EXISTS ix_pieces_prod_date ON piece_barcodes(prod_date);
         CREATE INDEX IF NOT EXISTS ix_pieces_model ON piece_barcodes(model_code);

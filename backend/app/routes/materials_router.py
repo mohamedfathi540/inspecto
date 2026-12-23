@@ -1,5 +1,8 @@
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from ..controllers.auth_dependencies import get_current_user, require_permission
+from ..helpers.permissions import Permission
 
 from ..database import (
     create_raw_material,
@@ -25,7 +28,11 @@ from ..schemas.qc_schemas import (
     RawMaterialUpdate,
 )
 
-router = APIRouter(prefix="/api", tags=["Raw Materials & Production Batches"])
+router = APIRouter(
+    prefix="/api",
+    tags=["Raw Materials & Production Batches"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 # -------------------- Raw Materials CRUD --------------------
@@ -34,7 +41,12 @@ def api_list_materials():
     return list_raw_materials()
 
 
-@router.post("/materials", response_model=RawMaterialRecord, status_code=201)
+@router.post(
+    "/materials",
+    response_model=RawMaterialRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_create_material(payload: RawMaterialCreate):
     try:
         return create_raw_material(
@@ -49,7 +61,11 @@ def api_create_material(payload: RawMaterialCreate):
         raise HTTPException(status_code=409, detail=str(exc))
 
 
-@router.put("/materials/{material_id}", response_model=RawMaterialRecord)
+@router.put(
+    "/materials/{material_id}",
+    response_model=RawMaterialRecord,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_update_material(material_id: int, payload: RawMaterialUpdate):
     try:
         updated = update_raw_material(
@@ -68,7 +84,10 @@ def api_update_material(material_id: int, payload: RawMaterialUpdate):
     return updated
 
 
-@router.delete("/materials/{material_id}")
+@router.delete(
+    "/materials/{material_id}",
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_delete_material(material_id: int):
     if not delete_raw_material(material_id):
         raise HTTPException(status_code=404, detail=f"Raw material {material_id} not found")
@@ -102,7 +121,12 @@ def api_get_batch(production_number: str):
     return batch
 
 
-@router.post("/batches", response_model=ProductionBatchRecord, status_code=201)
+@router.post(
+    "/batches",
+    response_model=ProductionBatchRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_create_batch(payload: ProductionBatchCreate):
     try:
         return upsert_production_batch(
@@ -116,7 +140,11 @@ def api_create_batch(payload: ProductionBatchCreate):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@router.put("/batches/{production_number}", response_model=ProductionBatchRecord)
+@router.put(
+    "/batches/{production_number}",
+    response_model=ProductionBatchRecord,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_update_batch(production_number: str, payload: ProductionBatchUpdate):
     try:
         return upsert_production_batch(
@@ -130,7 +158,11 @@ def api_update_batch(production_number: str, payload: ProductionBatchUpdate):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@router.post("/batches/{production_number}/activate", response_model=ProductionBatchRecord)
+@router.post(
+    "/batches/{production_number}/activate",
+    response_model=ProductionBatchRecord,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_activate_batch(production_number: str):
     batch = set_active_production_batch(production_number)
     if not batch:
@@ -138,7 +170,11 @@ def api_activate_batch(production_number: str):
     return batch
 
 
-@router.post("/batches/{production_number}/archive", response_model=ProductionBatchRecord)
+@router.post(
+    "/batches/{production_number}/archive",
+    response_model=ProductionBatchRecord,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_archive_batch(production_number: str):
     batch = set_batch_archived(production_number, archived=True)
     if not batch:
@@ -146,7 +182,11 @@ def api_archive_batch(production_number: str):
     return batch
 
 
-@router.post("/batches/{production_number}/unarchive", response_model=ProductionBatchRecord)
+@router.post(
+    "/batches/{production_number}/unarchive",
+    response_model=ProductionBatchRecord,
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_unarchive_batch(production_number: str):
     batch = set_batch_archived(production_number, archived=False)
     if not batch:
@@ -154,7 +194,10 @@ def api_unarchive_batch(production_number: str):
     return batch
 
 
-@router.delete("/batches/{production_number}")
+@router.delete(
+    "/batches/{production_number}",
+    dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
+)
 def api_delete_batch(production_number: str):
     if not delete_production_batch(production_number):
         raise HTTPException(status_code=404, detail=f"Batch {production_number} not found")

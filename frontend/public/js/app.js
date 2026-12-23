@@ -172,6 +172,18 @@
         try {
           await window.InspectoAPI.health();
           backendOnline = true;
+
+          // Hydrate live user profile & permissions on every load
+          if (window.InspectoAuth && window.InspectoAuth.isAuthenticated()) {
+            const me = await window.InspectoAPI.me();
+            window.InspectoAuth.setUser(me);
+            state.inspectorName = me.full_name || me.username;
+            const roleBadge = document.getElementById('nav-user-role-badge');
+            if (roleBadge) roleBadge.textContent = me.role;
+            window.InspectoAuth.applyPermissionGates(document);
+            ensurePermittedActiveTab();
+          }
+
           const [models, pieces, rawMaterials, batches, boxLabels] = await Promise.all([
             window.InspectoAPI.listModels(),
             window.InspectoAPI.listPieces(2000),
@@ -190,9 +202,36 @@
           if (Array.isArray(boxLabels)) state.boxLabels = boxLabels;
           saveState();
           renderAll();
-        } catch (_) {
+        } catch (err) {
+          if (err && err.status === 401) return;
           backendOnline = false;
         }
+      }
+
+      const TAB_PERMISSION_MAP = {
+        workstation: 'workstation:view',
+        boxes: 'boxes:view',
+        lookup: 'lookup:view',
+        report: 'reports:view',
+        models: 'models:view',
+        materials: 'materials:view',
+        'control-sheet': 'control_sheet:view',
+        'admin-users': '__ADMIN__',
+        'admin-audit-logs': '__ADMIN__'
+      };
+
+      function canAccessTab(tabName) {
+        if (!window.InspectoAuth) return true;
+        const req = TAB_PERMISSION_MAP[tabName];
+        if (!req) return true;
+        if (req === '__ADMIN__') return window.InspectoAuth.isAdmin();
+        return window.InspectoAuth.hasPermission(req);
+      }
+
+      function ensurePermittedActiveTab() {
+        if (canAccessTab(ui.activeTab)) return;
+        const firstAllowed = Object.keys(TAB_PERMISSION_MAP).find(t => canAccessTab(t));
+        if (firstAllowed) switchTab(firstAllowed);
       }
 
       let state = {
@@ -1544,9 +1583,9 @@
         const { scanned, rows, dateVal, dateType } = getFilteredReportData();
         if (backendOnline && window.InspectoAPI && rows.length > 0) {
           const matVal = document.getElementById('report-material').value;
-          const url = window.InspectoAPI.exportExcelUrl(ui.reportAllDates ? 'ALL' : dateVal, dateType, matVal);
-          window.location.href = url;
-          showToast('Downloading native Excel (.xlsx) report from server...', 'success');
+          window.InspectoAPI.downloadExcel(ui.reportAllDates ? 'ALL' : dateVal, dateType, matVal)
+            .then(() => showToast('Downloaded native Excel (.xlsx) report.', 'success'))
+            .catch(err => showToast((err && err.message) || 'Excel export failed', 'error'));
           return;
         }
         if (rows.length === 0) {
@@ -3689,6 +3728,438 @@
         if (window.lucide) window.lucide.createIcons();
       }
 
+      // =====================================================================
+      // ADMIN USER & ACCESS MANAGEMENT CONSOLE
+      // =====================================================================
+      let adminUsersCache = [];
+      let permissionsCatalogCache = null;
+
+      function generateReadablePassword() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        const arr = new Uint32Array(10);
+        if (window.crypto && window.crypto.getRandomValues) {
+          window.crypto.getRandomValues(arr);
+        } else {
+          for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 100000);
+        }
+        let out = '';
+        for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+        return out;
+      }
+
+      async function loadAdminUsersData() {
+        if (!window.InspectoAPI || !window.InspectoAuth || !window.InspectoAuth.isAdmin()) return;
+        try {
+          const [users, catalog] = await Promise.all([
+            window.InspectoAPI.listUsers(),
+            permissionsCatalogCache ? Promise.resolve(permissionsCatalogCache) : window.InspectoAPI.getPermissionsCatalog()
+          ]);
+          adminUsersCache = Array.isArray(users) ? users : [];
+          permissionsCatalogCache = catalog;
+          renderAdminUsersTable();
+        } catch (err) {
+          showToast((err && err.message) || 'Failed to load users', 'error');
+        }
+      }
+
+      function renderAdminUsersTable() {
+        const tbody = document.getElementById('admin-users-tbody');
+        if (!tbody) return;
+        const me = window.InspectoAuth ? window.InspectoAuth.getUser() : null;
+        const activeCount = adminUsersCache.filter(u => u.is_active).length;
+        const inactiveCount = adminUsersCache.length - activeCount;
+        const actEl = document.getElementById('admin-active-users-badge');
+        const inactEl = document.getElementById('admin-inactive-users-badge');
+        if (actEl) actEl.textContent = activeCount + ' Active';
+        if (inactEl) inactEl.textContent = inactiveCount + ' Deactivated';
+
+        const roleCls = {
+          admin: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+          supervisor: 'bg-blue-50 text-blue-700 border-blue-200',
+          operator: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          warehouse: 'bg-amber-50 text-amber-800 border-amber-200',
+          viewer: 'bg-slate-100 text-slate-700 border-slate-200'
+        };
+
+        tbody.replaceChildren();
+        if (adminUsersCache.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.className = 'px-4 py-8 text-center text-slate-500';
+          td.textContent = 'No users found.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        adminUsersCache.forEach(u => {
+          const isSelf = me && Number(me.user_id) === Number(u.user_id);
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+
+          // Full name & @username
+          const tdName = document.createElement('td');
+          tdName.className = 'px-4 py-2.5';
+          const topLine = document.createElement('div');
+          topLine.className = 'flex items-center gap-1.5';
+          const fn = document.createElement('span');
+          fn.className = 'font-bold text-slate-900';
+          fn.textContent = u.full_name;
+          topLine.appendChild(fn);
+          if (isSelf) {
+            const you = document.createElement('span');
+            you.className = 'px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-bold uppercase';
+            you.textContent = 'You';
+            topLine.appendChild(you);
+          }
+          const un = document.createElement('div');
+          un.className = 'font-mono text-[11px] text-slate-500';
+          un.textContent = '@' + u.username;
+          tdName.appendChild(topLine);
+          tdName.appendChild(un);
+
+          // Role badge
+          const tdRole = document.createElement('td');
+          tdRole.className = 'px-3 py-2.5 whitespace-nowrap';
+          const rSpan = document.createElement('span');
+          rSpan.className = 'px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ' + (roleCls[u.role] || roleCls.viewer);
+          rSpan.textContent = u.role;
+          tdRole.appendChild(rSpan);
+
+          // Permissions summary
+          const tdPerms = document.createElement('td');
+          tdPerms.className = 'px-3 py-2.5';
+          if (u.role === 'admin') {
+            const allSpan = document.createElement('span');
+            allSpan.className = 'px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold';
+            allSpan.textContent = 'All Access';
+            tdPerms.appendChild(allSpan);
+          } else {
+            const perms = Array.isArray(u.permissions) ? u.permissions : [];
+            const wrap = document.createElement('div');
+            wrap.className = 'flex flex-wrap gap-1 max-w-xs';
+            perms.slice(0, 4).forEach(pk => {
+              const pPill = document.createElement('span');
+              pPill.className = 'px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]';
+              pPill.textContent = pk;
+              wrap.appendChild(pPill);
+            });
+            if (perms.length > 4) {
+              const more = document.createElement('span');
+              more.className = 'px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold';
+              more.textContent = '+' + (perms.length - 4) + ' more';
+              more.title = perms.join(', ');
+              wrap.appendChild(more);
+            }
+            if (perms.length === 0) {
+              const none = document.createElement('span');
+              none.className = 'text-slate-400 italic';
+              none.textContent = 'No permissions';
+              wrap.appendChild(none);
+            }
+            tdPerms.appendChild(wrap);
+          }
+
+          // Status
+          const tdStatus = document.createElement('td');
+          tdStatus.className = 'px-3 py-2.5 whitespace-nowrap';
+          const stSpan = document.createElement('span');
+          stSpan.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold ' + (u.is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200');
+          stSpan.textContent = u.is_active ? 'Active' : 'Deactivated';
+          tdStatus.appendChild(stSpan);
+
+          // Last Login
+          const tdLogin = document.createElement('td');
+          tdLogin.className = 'px-3 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap';
+          tdLogin.textContent = u.last_login_at ? u.last_login_at.slice(0, 16).replace('T', ' ') : 'Never';
+
+          // Actions
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap space-x-1';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.dataset.adminEditUser = String(u.user_id);
+          editBtn.className = 'px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold';
+          editBtn.textContent = 'Edit Access';
+          tdAct.appendChild(editBtn);
+
+          const resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.dataset.adminResetPw = String(u.user_id);
+          resetBtn.className = 'px-2 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold';
+          resetBtn.textContent = 'Reset PW';
+          tdAct.appendChild(resetBtn);
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.dataset.adminToggleActive = String(u.user_id);
+          toggleBtn.disabled = Boolean(isSelf);
+          toggleBtn.title = isSelf ? 'Cannot deactivate your own admin account' : (u.is_active ? 'Deactivate user immediately' : 'Activate user');
+          toggleBtn.className = 'px-2 py-1 rounded-lg border text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed ' + (u.is_active ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700' : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700');
+          toggleBtn.textContent = u.is_active ? 'Deactivate' : 'Activate';
+          tdAct.appendChild(toggleBtn);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.dataset.adminDelUser = String(u.user_id);
+          delBtn.disabled = Boolean(isSelf);
+          delBtn.title = isSelf ? 'Cannot delete your own admin account' : 'Delete user permanently';
+          delBtn.className = 'px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed';
+          delBtn.textContent = 'Delete';
+          tdAct.appendChild(delBtn);
+
+          tr.appendChild(tdName);
+          tr.appendChild(tdRole);
+          tr.appendChild(tdPerms);
+          tr.appendChild(tdStatus);
+          tr.appendChild(tdLogin);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+      }
+
+      function renderAdminPermissionCheckboxes(selectedPerms, isAdminRole) {
+        const container = document.getElementById('au-permissions-groups');
+        const lockNote = document.getElementById('au-admin-lock-note');
+        if (!container || !permissionsCatalogCache) return;
+        if (lockNote) lockNote.classList.toggle('hidden', !isAdminRole);
+
+        const permSet = new Set(selectedPerms || []);
+        const grouped = new Map();
+        (permissionsCatalogCache.permissions || []).forEach(p => {
+          if (!grouped.has(p.group)) grouped.set(p.group, []);
+          grouped.get(p.group).push(p);
+        });
+
+        container.replaceChildren();
+        grouped.forEach((items, groupName) => {
+          const box = document.createElement('div');
+          box.className = 'rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2';
+          const hdr = document.createElement('div');
+          hdr.className = 'text-[10px] uppercase font-bold tracking-wider text-slate-500';
+          hdr.textContent = groupName;
+          box.appendChild(hdr);
+
+          const grid = document.createElement('div');
+          grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2';
+          items.forEach(p => {
+            const lbl = document.createElement('label');
+            lbl.className = 'flex items-start gap-2 text-xs cursor-pointer select-none';
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.className = 'au-perm-chk mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500';
+            chk.value = p.key;
+            chk.checked = isAdminRole ? true : permSet.has(p.key);
+            chk.disabled = Boolean(isAdminRole);
+
+            const txtWrap = document.createElement('div');
+            const title = document.createElement('div');
+            title.className = 'font-semibold text-slate-800';
+            title.textContent = p.label;
+            const desc = document.createElement('div');
+            desc.className = 'text-[10px] text-slate-500 leading-tight';
+            desc.textContent = p.description;
+            txtWrap.appendChild(title);
+            txtWrap.appendChild(desc);
+
+            lbl.appendChild(chk);
+            lbl.appendChild(txtWrap);
+            grid.appendChild(lbl);
+          });
+          box.appendChild(grid);
+          container.appendChild(box);
+        });
+      }
+
+      async function openAdminUserModal(user) {
+        if (!permissionsCatalogCache && window.InspectoAPI) {
+          try { permissionsCatalogCache = await window.InspectoAPI.getPermissionsCatalog(); } catch (_) {}
+        }
+        const modal = document.getElementById('admin-user-modal');
+        const isEdit = Boolean(user);
+        document.getElementById('au-modal-title').textContent = isEdit ? ('Edit Access — @' + user.username) : 'Create User Account';
+        document.getElementById('au-edit-user-id').value = isEdit ? String(user.user_id) : '';
+        document.getElementById('au-fullname-input').value = isEdit ? user.full_name : '';
+        const unInput = document.getElementById('au-username-input');
+        unInput.value = isEdit ? user.username : '';
+        unInput.readOnly = isEdit;
+
+        const pwWrap = document.getElementById('au-password-wrap');
+        const pwInput = document.getElementById('au-password-input');
+        pwWrap.classList.toggle('hidden', isEdit);
+        pwInput.required = !isEdit;
+        pwInput.value = isEdit ? '' : generateReadablePassword();
+
+        const role = isEdit ? user.role : 'operator';
+        document.getElementById('au-role-select').value = role;
+        document.getElementById('au-active-chk').checked = isEdit ? Boolean(user.is_active) : true;
+
+        const presetPerms = (permissionsCatalogCache && permissionsCatalogCache.role_presets && permissionsCatalogCache.role_presets[role]) || [];
+        renderAdminPermissionCheckboxes(isEdit ? (user.permissions || []) : presetPerms, role === 'admin');
+        modal.classList.remove('hidden');
+      }
+
+      function openAdminResetPwModal(user) {
+        if (!user) return;
+        document.getElementById('arp-title').textContent = 'Reset Password — @' + user.username;
+        document.getElementById('arp-user-id').value = String(user.user_id);
+        document.getElementById('arp-password-input').value = generateReadablePassword();
+        document.getElementById('admin-reset-pw-modal').classList.remove('hidden');
+      }
+
+      // =====================================================================
+      // ADMIN ACTIVITY AUDIT LOG CONSOLE
+      // =====================================================================
+      const AUDIT_LIMIT = 50;
+      let auditOffset = 0;
+      let auditTotal = 0;
+
+      function getAuditFilters() {
+        return {
+          username: (document.getElementById('audit-filter-username') && document.getElementById('audit-filter-username').value.trim()) || '',
+          action: (document.getElementById('audit-filter-action') && document.getElementById('audit-filter-action').value) || '',
+          entity_type: (document.getElementById('audit-filter-entity') && document.getElementById('audit-filter-entity').value) || '',
+          date_from: (document.getElementById('audit-filter-from') && document.getElementById('audit-filter-from').value) || '',
+          date_to: (document.getElementById('audit-filter-to') && document.getElementById('audit-filter-to').value) || '',
+          search: (document.getElementById('audit-filter-search') && document.getElementById('audit-filter-search').value.trim()) || '',
+          limit: AUDIT_LIMIT,
+          offset: auditOffset
+        };
+      }
+
+      function auditActionBadgeClass(action) {
+        const a = String(action || '');
+        if (a.endsWith('.created')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        if (a.endsWith('.deleted')) return 'bg-rose-50 text-rose-700 border-rose-200';
+        if (a.endsWith('.updated') || a.endsWith('.archived') || a.endsWith('.password_reset') || a.endsWith('.password_changed')) {
+          return 'bg-amber-50 text-amber-800 border-amber-200';
+        }
+        if (a === 'report.exported') return 'bg-blue-50 text-blue-700 border-blue-200';
+        if (a.startsWith('user.') || a.startsWith('auth.')) return 'bg-purple-50 text-purple-700 border-purple-200';
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+      }
+
+      async function loadAndRenderAuditLogs() {
+        if (!window.InspectoAPI || !window.InspectoAuth || !window.InspectoAuth.isAdmin()) return;
+        const tbody = document.getElementById('audit-logs-tbody');
+        if (!tbody) return;
+
+        try {
+          const res = await window.InspectoAPI.listAuditLogs(getAuditFilters());
+          const items = (res && Array.isArray(res.items)) ? res.items : [];
+          auditTotal = (res && Number(res.total)) || 0;
+
+          const totalBadge = document.getElementById('audit-total-badge');
+          if (totalBadge) totalBadge.textContent = auditTotal + ' event' + (auditTotal === 1 ? '' : 's');
+
+          const pageNum = Math.floor(auditOffset / AUDIT_LIMIT) + 1;
+          const totalPages = Math.max(1, Math.ceil(auditTotal / AUDIT_LIMIT));
+          const pageInfo = document.getElementById('audit-page-info');
+          if (pageInfo) pageInfo.textContent = 'Page ' + pageNum + ' of ' + totalPages + ' (' + auditTotal + ' matching events)';
+          const prevBtn = document.getElementById('btn-audit-prev');
+          const nextBtn = document.getElementById('btn-audit-next');
+          if (prevBtn) prevBtn.disabled = auditOffset <= 0;
+          if (nextBtn) nextBtn.disabled = (auditOffset + AUDIT_LIMIT) >= auditTotal;
+
+          tbody.replaceChildren();
+          if (items.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6;
+            td.className = 'px-4 py-8 text-center text-slate-500';
+            td.textContent = 'No audit events match the current filters.';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+          }
+
+          items.forEach(ev => {
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-slate-50 align-top';
+
+            // Timestamp (local formatted)
+            const tdTime = document.createElement('td');
+            tdTime.className = 'px-4 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap';
+            try {
+              tdTime.textContent = new Date(ev.created_at).toLocaleString();
+            } catch (_) {
+              tdTime.textContent = ev.created_at;
+            }
+
+            // Actor (Full Name + @username)
+            const tdActor = document.createElement('td');
+            tdActor.className = 'px-3 py-2.5 whitespace-nowrap';
+            const fnDiv = document.createElement('div');
+            fnDiv.className = 'font-semibold text-slate-800';
+            fnDiv.textContent = ev.actor_full_name;
+            const unDiv = document.createElement('div');
+            unDiv.className = 'font-mono text-[10px] text-slate-500';
+            unDiv.textContent = '@' + ev.actor_username;
+            tdActor.appendChild(fnDiv);
+            tdActor.appendChild(unDiv);
+
+            // Color-coded Action badge
+            const tdAction = document.createElement('td');
+            tdAction.className = 'px-3 py-2.5 whitespace-nowrap';
+            const aBadge = document.createElement('span');
+            aBadge.className = 'px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold ' + auditActionBadgeClass(ev.action);
+            aBadge.textContent = ev.action;
+            tdAction.appendChild(aBadge);
+
+            // Entity
+            const tdEntity = document.createElement('td');
+            tdEntity.className = 'px-3 py-2.5 whitespace-nowrap';
+            const eType = document.createElement('span');
+            eType.className = 'px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold uppercase mr-1.5';
+            eType.textContent = ev.entity_type;
+            const eId = document.createElement('span');
+            eId.className = 'font-mono font-bold text-slate-900';
+            eId.textContent = ev.entity_id || '—';
+            tdEntity.appendChild(eType);
+            tdEntity.appendChild(eId);
+
+            // IP Address
+            const tdIp = document.createElement('td');
+            tdIp.className = 'px-3 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap';
+            tdIp.textContent = ev.ip_address || '—';
+
+            // Expandable Details
+            const tdDet = document.createElement('td');
+            tdDet.className = 'px-4 py-2.5';
+            if (ev.details && Object.keys(ev.details).length > 0) {
+              const detailsEl = document.createElement('details');
+              detailsEl.className = 'text-[11px]';
+              const summary = document.createElement('summary');
+              summary.className = 'cursor-pointer font-semibold text-blue-700 hover:underline select-none';
+              summary.textContent = 'View details (' + Object.keys(ev.details).length + ')';
+              const pre = document.createElement('pre');
+              pre.className = 'mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[10px] text-slate-700 overflow-x-auto max-w-sm';
+              pre.textContent = JSON.stringify(ev.details, null, 2);
+              detailsEl.appendChild(summary);
+              detailsEl.appendChild(pre);
+              tdDet.appendChild(detailsEl);
+            } else {
+              const dash = document.createElement('span');
+              dash.className = 'text-slate-400';
+              dash.textContent = '—';
+              tdDet.appendChild(dash);
+            }
+
+            tr.appendChild(tdTime);
+            tr.appendChild(tdActor);
+            tr.appendChild(tdAction);
+            tr.appendChild(tdEntity);
+            tr.appendChild(tdIp);
+            tr.appendChild(tdDet);
+            tbody.appendChild(tr);
+          });
+        } catch (err) {
+          showToast((err && err.message) || 'Failed to load audit logs', 'error');
+        }
+      }
+
       function renderAll() {
         document.getElementById('nav-inspector-name').textContent = state.inspectorName;
         renderActiveBatchBar();
@@ -3716,11 +4187,18 @@
         }
         const daCountBadge = document.getElementById('daily-archive-days-count');
         if (daCountBadge) daCountBadge.textContent = computeLocalDailyArchive().length;
+        if (ui.activeTab === 'admin-users') loadAdminUsersData();
+        if (ui.activeTab === 'admin-audit-logs') loadAndRenderAuditLogs();
         if (ui.activeTab === 'control-sheet') renderControlSheet();
+        if (window.InspectoAuth) window.InspectoAuth.applyPermissionGates(document);
         if (window.lucide) window.lucide.createIcons();
       }
 
       function switchTab(tabName) {
+        if (!canAccessTab(tabName)) {
+          showToast('You do not have permission to access this section.', 'warning');
+          return;
+        }
         ui.activeTab = tabName;
         document.querySelectorAll('.tab-btn').forEach(btn => {
           const active = btn.dataset.tab === tabName;
@@ -3749,6 +4227,8 @@
           if (ui.reportSubView === 'archive') renderDailyArchiveUI();
           else renderReport();
         }
+        if (tabName === 'admin-users') loadAdminUsersData();
+        if (tabName === 'admin-audit-logs') { auditOffset = 0; loadAndRenderAuditLogs(); }
         if (tabName === 'control-sheet') renderControlSheet();
         if (tabName === 'workstation' && document.getElementById('chk-autofocus').checked) {
           setTimeout(() => document.getElementById('scanner-input').focus(), 50);
@@ -3942,8 +4422,9 @@
           btnDaExport.addEventListener('click', () => {
             if (!ui.selectedArchiveDay) return;
             if (backendOnline && window.InspectoAPI) {
-              window.location.href = window.InspectoAPI.exportExcelUrl(ui.selectedArchiveDay, 'qcDate', 'ALL');
-              showToast('Downloading Excel report for ' + ui.selectedArchiveDay + '...', 'success');
+              window.InspectoAPI.downloadExcel(ui.selectedArchiveDay, 'qcDate', 'ALL')
+                .then(() => showToast('Downloaded Excel report for ' + ui.selectedArchiveDay + '.', 'success'))
+                .catch(err => showToast((err && err.message) || 'Excel export failed', 'error'));
             }
           });
         }
@@ -4470,6 +4951,174 @@
           });
         });
 
+        // Sign Out & Change Own Password
+        const doSignOut = () => {
+          if (window.InspectoAuth) window.InspectoAuth.logout(true);
+        };
+        const btnSignOut = document.getElementById('btn-sign-out');
+        if (btnSignOut) btnSignOut.addEventListener('click', doSignOut);
+        const btnModalSignOut = document.getElementById('btn-modal-sign-out');
+        if (btnModalSignOut) btnModalSignOut.addEventListener('click', doSignOut);
+
+        const changeOwnPwForm = document.getElementById('change-own-pw-form');
+        if (changeOwnPwForm) {
+          changeOwnPwForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const curPw = document.getElementById('own-current-pw').value;
+            const newPw = document.getElementById('own-new-pw').value;
+            try {
+              const res = await window.InspectoAPI.changePassword(curPw, newPw);
+              showToast((res && res.message) || 'Password updated. Signing out...', 'success');
+              setTimeout(() => { if (window.InspectoAuth) window.InspectoAuth.logout(true); }, 900);
+            } catch (err) {
+              showToast((err && err.message) || 'Failed to update password', 'error');
+            }
+          });
+        }
+
+        // Admin Users Console Controls
+        const btnOpenCreateUser = document.getElementById('btn-open-create-user');
+        if (btnOpenCreateUser) btnOpenCreateUser.addEventListener('click', () => openAdminUserModal(null));
+        const auModal = document.getElementById('admin-user-modal');
+        const btnCloseAu = document.getElementById('btn-close-au-modal');
+        const btnCancelAu = document.getElementById('btn-cancel-au-modal');
+        if (btnCloseAu) btnCloseAu.addEventListener('click', () => auModal.classList.add('hidden'));
+        if (btnCancelAu) btnCancelAu.addEventListener('click', () => auModal.classList.add('hidden'));
+
+        const btnAuGenPw = document.getElementById('btn-au-gen-pw');
+        if (btnAuGenPw) {
+          btnAuGenPw.addEventListener('click', () => {
+            document.getElementById('au-password-input').value = generateReadablePassword();
+          });
+        }
+        const btnAuCopyPw = document.getElementById('btn-au-copy-pw');
+        if (btnAuCopyPw) {
+          btnAuCopyPw.addEventListener('click', () => {
+            const val = document.getElementById('au-password-input').value;
+            if (val && navigator.clipboard) {
+              navigator.clipboard.writeText(val).then(() => showToast('Password copied to clipboard.', 'info')).catch(() => {});
+            }
+          });
+        }
+        const auRoleSel = document.getElementById('au-role-select');
+        if (auRoleSel) {
+          auRoleSel.addEventListener('change', (e) => {
+            const role = e.target.value;
+            const preset = (permissionsCatalogCache && permissionsCatalogCache.role_presets && permissionsCatalogCache.role_presets[role]) || [];
+            renderAdminPermissionCheckboxes(preset, role === 'admin');
+          });
+        }
+        const auForm = document.getElementById('admin-user-form');
+        if (auForm) {
+          auForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('au-edit-user-id').value;
+            const full_name = document.getElementById('au-fullname-input').value.trim();
+            const username = document.getElementById('au-username-input').value.trim().toLowerCase();
+            const role = document.getElementById('au-role-select').value;
+            const is_active = document.getElementById('au-active-chk').checked;
+            const permissions = Array.from(document.querySelectorAll('.au-perm-chk:checked')).map(c => c.value);
+
+            try {
+              if (editId) {
+                await window.InspectoAPI.updateUser(Number(editId), { full_name, role, permissions, is_active });
+                showToast('Updated user @' + username, 'success');
+              } else {
+                const password = document.getElementById('au-password-input').value;
+                await window.InspectoAPI.createUser({ username, full_name, password, role, permissions, is_active });
+                showToast('Created user @' + username, 'success');
+              }
+              auModal.classList.add('hidden');
+              loadAdminUsersData();
+            } catch (err) {
+              showToast((err && err.message) || 'Failed to save user', 'error');
+            }
+          });
+        }
+
+        // Admin Reset Password Modal
+        const arpModal = document.getElementById('admin-reset-pw-modal');
+        const btnCloseArp = document.getElementById('btn-close-arp-modal');
+        const btnCancelArp = document.getElementById('btn-cancel-arp-modal');
+        if (btnCloseArp) btnCloseArp.addEventListener('click', () => arpModal.classList.add('hidden'));
+        if (btnCancelArp) btnCancelArp.addEventListener('click', () => arpModal.classList.add('hidden'));
+        const btnArpGen = document.getElementById('btn-arp-gen-pw');
+        if (btnArpGen) btnArpGen.addEventListener('click', () => { document.getElementById('arp-password-input').value = generateReadablePassword(); });
+        const btnArpCopy = document.getElementById('btn-arp-copy-pw');
+        if (btnArpCopy) {
+          btnArpCopy.addEventListener('click', () => {
+            const val = document.getElementById('arp-password-input').value;
+            if (val && navigator.clipboard) navigator.clipboard.writeText(val).then(() => showToast('Password copied.', 'info')).catch(() => {});
+          });
+        }
+        const arpForm = document.getElementById('admin-reset-pw-form');
+        if (arpForm) {
+          arpForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const uid = Number(document.getElementById('arp-user-id').value);
+            const newPw = document.getElementById('arp-password-input').value;
+            try {
+              const res = await window.InspectoAPI.resetUserPassword(uid, newPw);
+              arpModal.classList.add('hidden');
+              showToast((res && res.message) || 'Password reset.', 'success');
+            } catch (err) {
+              showToast((err && err.message) || 'Failed to reset password', 'error');
+            }
+          });
+        }
+
+        // Admin Audit Logs Filter, Pagination & CSV Export
+        ['audit-filter-username', 'audit-filter-action', 'audit-filter-entity', 'audit-filter-from', 'audit-filter-to', 'audit-filter-search'].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          const evt = el.tagName === 'INPUT' && el.type === 'text' ? 'input' : 'change';
+          el.addEventListener(evt, () => {
+            auditOffset = 0;
+            loadAndRenderAuditLogs();
+          });
+        });
+        const btnAuditReset = document.getElementById('btn-audit-reset');
+        if (btnAuditReset) {
+          btnAuditReset.addEventListener('click', () => {
+            ['audit-filter-username', 'audit-filter-action', 'audit-filter-entity', 'audit-filter-from', 'audit-filter-to', 'audit-filter-search'].forEach(id => {
+              const el = document.getElementById(id);
+              if (el) el.value = '';
+            });
+            auditOffset = 0;
+            loadAndRenderAuditLogs();
+          });
+        }
+        const btnAuditPrev = document.getElementById('btn-audit-prev');
+        if (btnAuditPrev) {
+          btnAuditPrev.addEventListener('click', () => {
+            auditOffset = Math.max(0, auditOffset - AUDIT_LIMIT);
+            loadAndRenderAuditLogs();
+          });
+        }
+        const btnAuditNext = document.getElementById('btn-audit-next');
+        if (btnAuditNext) {
+          btnAuditNext.addEventListener('click', () => {
+            if (auditOffset + AUDIT_LIMIT < auditTotal) {
+              auditOffset += AUDIT_LIMIT;
+              loadAndRenderAuditLogs();
+            }
+          });
+        }
+        const btnAuditExport = document.getElementById('btn-audit-export-csv');
+        if (btnAuditExport) {
+          btnAuditExport.addEventListener('click', () => {
+            const filters = getAuditFilters();
+            delete filters.limit;
+            delete filters.offset;
+            window.InspectoAPI.exportAuditLogsCsv(filters)
+              .then(() => {
+                showToast('Exported filtered Activity Audit Log CSV.', 'success');
+                loadAndRenderAuditLogs();
+              })
+              .catch(err => showToast((err && err.message) || 'Failed to export CSV', 'error'));
+          });
+        }
+
         // Confirm Modal
         document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirm);
         document.getElementById('btn-confirm-ok').addEventListener('click', () => {
@@ -4780,6 +5429,45 @@
             });
             return;
           }
+          const adminEditBtn = e.target.closest('[data-admin-edit-user]');
+          if (adminEditBtn) {
+            const u = adminUsersCache.find(x => Number(x.user_id) === Number(adminEditBtn.dataset.adminEditUser));
+            if (u) openAdminUserModal(u);
+            return;
+          }
+          const adminResetBtn = e.target.closest('[data-admin-reset-pw]');
+          if (adminResetBtn) {
+            const u = adminUsersCache.find(x => Number(x.user_id) === Number(adminResetBtn.dataset.adminResetPw));
+            if (u) openAdminResetPwModal(u);
+            return;
+          }
+          const adminToggleBtn = e.target.closest('[data-admin-toggle-active]');
+          if (adminToggleBtn) {
+            const u = adminUsersCache.find(x => Number(x.user_id) === Number(adminToggleBtn.dataset.adminToggleActive));
+            if (!u) return;
+            window.InspectoAPI.updateUser(u.user_id, { is_active: !u.is_active })
+              .then(() => {
+                showToast((!u.is_active ? 'Activated' : 'Deactivated') + ' @' + u.username, 'info');
+                loadAdminUsersData();
+              })
+              .catch(err => showToast((err && err.message) || 'Failed to update status', 'error'));
+            return;
+          }
+          const adminDelBtn = e.target.closest('[data-admin-del-user]');
+          if (adminDelBtn) {
+            const u = adminUsersCache.find(x => Number(x.user_id) === Number(adminDelBtn.dataset.adminDelUser));
+            if (!u) return;
+            openConfirm('Delete User @' + u.username + '?', 'Permanently delete ' + u.full_name + ' (@' + u.username + ')? They will immediately lose all access.', async () => {
+              try {
+                await window.InspectoAPI.deleteUser(u.user_id);
+                showToast('Deleted user @' + u.username, 'info');
+                loadAdminUsersData();
+              } catch (err) {
+                showToast((err && err.message) || 'Failed to delete user', 'error');
+              }
+            });
+            return;
+          }
           const editDefect = e.target.closest('[data-edit-defect]');
           if (editDefect) {
             openDefectModal([editDefect.dataset.editDefect]);
@@ -4924,8 +5612,23 @@
         });
       }
 
+      // Require authentication before initializing workspace
+      if (window.InspectoAuth && !window.InspectoAuth.requireLoginOrRedirect()) {
+        return;
+      }
+
       // Initialize
       loadState();
+      if (window.InspectoAuth) {
+        const cachedUser = window.InspectoAuth.getUser();
+        if (cachedUser) {
+          state.inspectorName = cachedUser.full_name || cachedUser.username;
+          const rb = document.getElementById('nav-user-role-badge');
+          if (rb) rb.textContent = cachedUser.role;
+        }
+        window.InspectoAuth.applyPermissionGates(document);
+        ensurePermittedActiveTab();
+      }
       const today = getTodayISO();
       document.getElementById('gen-prod-date').value = today;
       document.getElementById('report-date').value = today;

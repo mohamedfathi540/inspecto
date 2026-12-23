@@ -1,13 +1,22 @@
 import io
-from fastapi import APIRouter, Query
+from typing import Any, Dict
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
+from ..controllers.audit_log_controller import record_audit
+from ..controllers.auth_dependencies import get_current_user, require_permission
 from ..database import export_backup, get_daily_archive, get_daily_report, import_backup
+from ..helpers.audit_actions import AuditAction
+from ..helpers.permissions import Permission
 from ..schemas.qc_schemas import BackupPayload, DailyReportResponse
 
-router = APIRouter(prefix="/api", tags=["Reports & Backup"])
+router = APIRouter(
+    prefix="/api",
+    tags=["Reports & Backup"],
+    dependencies=[Depends(get_current_user)],
+)
 
 GRADE_LABELS = {
     "G1": "First Grade (G1)",
@@ -30,11 +39,16 @@ def api_daily_archive():
     return get_daily_archive()
 
 
-@router.get("/reports/export.xlsx")
+@router.get(
+    "/reports/export.xlsx",
+    dependencies=[Depends(require_permission(Permission.REPORTS_EXPORT))],
+)
 def api_export_excel(
+    request: Request,
     date: str = Query("ALL", description="YYYY-MM-DD or ALL"),
     date_type: str = Query("qcDate", pattern="^(qcDate|prodDate)$"),
     material: str = Query("ALL"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     report = get_daily_report(date_val=date, date_type=date_type, material=material)
     wb = Workbook()
@@ -116,6 +130,14 @@ def api_export_excel(
     wb.save(buf)
     buf.seek(0)
     filename = f"Inspecto_QC_Report_{date}.xlsx"
+    record_audit(
+        actor=current_user,
+        action=AuditAction.REPORT_EXPORTED,
+        entity_type="report",
+        entity_id=filename,
+        details={"date": date, "dateType": date_type, "material": material, "totalScanned": report["totalScanned"]},
+        request=request,
+    )
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -123,18 +145,36 @@ def api_export_excel(
     )
 
 
-@router.get("/backup/export")
+@router.get(
+    "/backup/export",
+    dependencies=[Depends(require_permission(Permission.BACKUP_MANAGE))],
+)
 def api_export_backup():
     return export_backup()
 
 
-@router.post("/backup/import")
-def api_import_backup(payload: BackupPayload):
+@router.post(
+    "/backup/import",
+    dependencies=[Depends(require_permission(Permission.BACKUP_MANAGE))],
+)
+def api_import_backup(
+    request: Request,
+    payload: BackupPayload,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     import_backup(
         models=[m.model_dump() for m in payload.models],
         pieces=[p.model_dump() for p in payload.pieces],
         sequences=payload.sequences,
         raw_materials=[rm.model_dump() for rm in payload.rawMaterials],
         batches=[b.model_dump() for b in payload.batches],
+    )
+    record_audit(
+        actor=current_user,
+        action=AuditAction.SETTINGS_UPDATED,
+        entity_type="settings",
+        entity_id="backup_import",
+        details={"models": len(payload.models), "pieces": len(payload.pieces)},
+        request=request,
     )
     return {"status": "imported", "models": len(payload.models), "pieces": len(payload.pieces)}
