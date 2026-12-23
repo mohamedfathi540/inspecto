@@ -82,6 +82,8 @@ def init_db() -> None:
             material_category TEXT NOT NULL DEFAULT 'All',
             notes TEXT NOT NULL DEFAULT '',
             is_active INTEGER NOT NULL DEFAULT 0,
+            is_archived INTEGER NOT NULL DEFAULT 0,
+            archived_at TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
@@ -126,6 +128,8 @@ def init_db() -> None:
     # Safe migrations for pre-existing databases
     _ensure_column(cur, "piece_barcodes", "production_number", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "piece_barcodes", "raw_materials_json", "TEXT NOT NULL DEFAULT '[]'")
+    _ensure_column(cur, "production_batches", "is_archived", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(cur, "production_batches", "archived_at", "TEXT")
     cur.execute("CREATE INDEX IF NOT EXISTS ix_pieces_prod_num ON piece_barcodes(production_number)")
     conn.commit()
 
@@ -397,22 +401,30 @@ def _fetch_batch_materials(conn: sqlite3.Connection, production_number: str) -> 
 
 def _row_to_batch(conn: sqlite3.Connection, r: sqlite3.Row) -> Dict[str, Any]:
     pn = r["production_number"]
+    keys = r.keys()
     return {
         "productionNumber": pn,
         "materialCategory": r["material_category"],
         "notes": r["notes"],
         "isActive": bool(r["is_active"]),
+        "isArchived": bool(r["is_archived"]) if "is_archived" in keys else False,
+        "archivedAt": r["archived_at"] if "archived_at" in keys else None,
         "createdAt": r["created_at"],
         "updatedAt": r["updated_at"],
         "materials": _fetch_batch_materials(conn, pn),
     }
 
 
-def list_production_batches() -> List[Dict[str, Any]]:
+def list_production_batches(include_archived: bool = True) -> List[Dict[str, Any]]:
     conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM production_batches ORDER BY is_active DESC, updated_at DESC, production_number ASC"
-    ).fetchall()
+    if include_archived:
+        rows = conn.execute(
+            "SELECT * FROM production_batches ORDER BY is_archived ASC, is_active DESC, updated_at DESC, production_number ASC"
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM production_batches WHERE is_archived = 0 ORDER BY is_active DESC, updated_at DESC, production_number ASC"
+        ).fetchall()
     result = [_row_to_batch(conn, r) for r in rows]
     conn.close()
     return result
@@ -523,13 +535,13 @@ def set_active_production_batch(production_number: str) -> Optional[Dict[str, An
     try:
         cur = conn.cursor()
         exists = cur.execute(
-            "SELECT 1 FROM production_batches WHERE production_number = ?", (pn,)
+            "SELECT is_archived FROM production_batches WHERE production_number = ?", (pn,)
         ).fetchone()
         if not exists:
             return None
         cur.execute("UPDATE production_batches SET is_active = 0")
         cur.execute(
-            "UPDATE production_batches SET is_active = 1, updated_at = ? WHERE production_number = ?",
+            "UPDATE production_batches SET is_active = 1, is_archived = 0, archived_at = NULL, updated_at = ? WHERE production_number = ?",
             (now_iso, pn),
         )
         conn.commit()
@@ -542,6 +554,106 @@ def set_active_production_batch(production_number: str) -> Optional[Dict[str, An
         raise
     finally:
         conn.close()
+
+
+def set_batch_archived(production_number: str, archived: bool) -> Optional[Dict[str, Any]]:
+    pn = _clean_code(production_number)
+    if not pn:
+        return None
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        exists = cur.execute(
+            "SELECT 1 FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+        if not exists:
+            return None
+        if archived:
+            cur.execute(
+                """
+                UPDATE production_batches
+                SET is_archived = 1, is_active = 0, archived_at = ?, updated_at = ?
+                WHERE production_number = ?
+                """,
+                (now_iso, now_iso, pn),
+            )
+        else:
+            cur.execute(
+                """
+                UPDATE production_batches
+                SET is_archived = 0, archived_at = NULL, updated_at = ?
+                WHERE production_number = ?
+                """,
+                (now_iso, pn),
+            )
+        conn.commit()
+        row = cur.execute(
+            "SELECT * FROM production_batches WHERE production_number = ?", (pn,)
+        ).fetchone()
+        return _row_to_batch(conn, row)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def get_production_batch_details(production_number: str) -> Optional[Dict[str, Any]]:
+    pn = _clean_code(production_number)
+    if not pn:
+        return None
+    conn = get_conn()
+    row = conn.execute(
+        "SELECT * FROM production_batches WHERE production_number = ?", (pn,)
+    ).fetchone()
+    pieces_rows = conn.execute(
+        """
+        SELECT * FROM piece_barcodes
+        WHERE production_number = ?
+        ORDER BY created_at DESC, rowid DESC
+        """,
+        (pn,),
+    ).fetchall()
+    pieces = [_row_to_piece(r) for r in pieces_rows]
+
+    if row:
+        batch = _row_to_batch(conn, row)
+    elif pieces:
+        # Synthesize metadata if pieces exist for an ad-hoc production number
+        now_iso = datetime.now(timezone.utc).isoformat()
+        batch = {
+            "productionNumber": pn,
+            "materialCategory": "All",
+            "notes": "",
+            "isActive": False,
+            "isArchived": False,
+            "archivedAt": None,
+            "createdAt": pieces[-1]["createdAt"] if pieces else now_iso,
+            "updatedAt": pieces[0]["createdAt"] if pieces else now_iso,
+            "materials": pieces[0].get("rawMaterials") or [],
+        }
+    else:
+        conn.close()
+        return None
+
+    conn.close()
+    total = len(pieces)
+    g1 = sum(1 for p in pieces if p["grade"] == "G1")
+    g2 = sum(1 for p in pieces if p["grade"] == "G2")
+    sc = sum(1 for p in pieces if p["grade"] == "SC")
+    yield_pct = round((g1 / total) * 100, 1) if total > 0 else 0.0
+    return {
+        "batch": batch,
+        "summary": {
+            "total": total,
+            "g1": g1,
+            "g2": g2,
+            "sc": sc,
+            "yieldPct": yield_pct,
+        },
+        "pieces": pieces,
+    }
 
 
 def delete_production_batch(production_number: str) -> bool:
@@ -1064,15 +1176,17 @@ def import_backup(
             cur.execute(
                 """
                 INSERT OR REPLACE INTO production_batches (
-                    production_number, material_category, notes, is_active, created_at, updated_at
+                    production_number, material_category, notes, is_active, is_archived, archived_at, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     pn,
                     b.get("materialCategory", "All"),
                     b.get("notes", ""),
                     1 if b.get("isActive") else 0,
+                    1 if b.get("isArchived") else 0,
+                    b.get("archivedAt"),
                     b.get("createdAt") or now_iso,
                     b.get("updatedAt") or now_iso,
                 ),

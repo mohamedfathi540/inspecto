@@ -34,9 +34,12 @@
     // Production Batches & Batch Material Config
     listBatches: () => request('/batches'),
     getActiveBatch: () => request('/batches/active'),
+    getBatchDetails: (pn) => request('/batches/' + encodeURIComponent(pn) + '/details'),
     createBatch: (b) => request('/batches', { method: 'POST', body: JSON.stringify(b) }),
     updateBatch: (pn, b) => request('/batches/' + encodeURIComponent(pn), { method: 'PUT', body: JSON.stringify(b) }),
     activateBatch: (pn) => request('/batches/' + encodeURIComponent(pn) + '/activate', { method: 'POST' }),
+    archiveBatch: (pn) => request('/batches/' + encodeURIComponent(pn) + '/archive', { method: 'POST' }),
+    unarchiveBatch: (pn) => request('/batches/' + encodeURIComponent(pn) + '/unarchive', { method: 'POST' }),
     deleteBatch: (pn) => request('/batches/' + encodeURIComponent(pn), { method: 'DELETE' }),
 
     // Pieces & Scanning

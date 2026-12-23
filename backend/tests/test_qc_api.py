@@ -266,6 +266,27 @@ def test_raw_materials_and_production_batches():
         assert lk1.status_code == 200
         assert len(lk1.json()["rawMaterials"]) == 2
 
-        # 7. Delete batch
+        # 7. Archive PN-2026-001 -> preserved with all notes, materials, and pieces in details endpoint
+        arch = client.post("/api/batches/PN-2026-001/archive")
+        assert arch.status_code == 200
+        assert arch.json()["isArchived"] is True
+        assert arch.json()["isActive"] is False
+        assert arch.json()["archivedAt"] is not None
+
+        det = client.get("/api/batches/PN-2026-001/details")
+        assert det.status_code == 200
+        det_data = det.json()
+        assert det_data["batch"]["isArchived"] is True
+        assert det_data["batch"]["notes"] == "Morning shift memory foam"
+        assert det_data["summary"]["total"] == 1
+        assert det_data["summary"]["g1"] == 1
+        assert det_data["pieces"][0]["barcode"] == p1["barcode"]
+
+        # Unarchive restores it
+        unarch = client.post("/api/batches/PN-2026-001/unarchive")
+        assert unarch.status_code == 200
+        assert unarch.json()["isArchived"] is False
+
+        # 8. Delete batch
         del_b = client.delete("/api/batches/PN-2026-002")
         assert del_b.status_code == 200

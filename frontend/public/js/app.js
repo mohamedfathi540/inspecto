@@ -211,6 +211,7 @@
         scanMode: 'record',
         dbMaterial: 'ALL',
         rmCategory: 'ALL',
+        batchFilter: 'active',
         csMaterial: 'ALL',
         csSelectedCodes: new Set(),
         reportAllDates: false,
@@ -920,10 +921,13 @@
         lbl.textContent = 'Materials Used in This Piece';
         heading.appendChild(lbl);
         if (piece.productionNumber) {
-          const pnBadge = document.createElement('span');
-          pnBadge.className = 'px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 font-mono text-[10px] font-bold';
-          pnBadge.textContent = 'Prod #: ' + piece.productionNumber;
-          heading.appendChild(pnBadge);
+          const pnBtn = document.createElement('button');
+          pnBtn.type = 'button';
+          pnBtn.dataset.openBatch = piece.productionNumber;
+          pnBtn.title = 'Open Production Order & all related pieces';
+          pnBtn.className = 'px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-mono text-[10px] font-bold underline decoration-dotted cursor-pointer transition';
+          pnBtn.textContent = 'Prod #: ' + piece.productionNumber;
+          heading.appendChild(pnBtn);
         }
         wrap.appendChild(heading);
 
@@ -1107,7 +1111,11 @@
           '</div>' +
           '<div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-slate-700">' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Model</span><strong class="text-slate-900">' + escapeHtml(piece.modelCode) + '</strong> — ' + escapeHtml(piece.nameEn) + '</div>' +
-            '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Production #</span><strong class="text-slate-900 font-mono">' + escapeHtml(piece.productionNumber || '—') + '</strong></div>' +
+            '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Production #</span>' +
+              (piece.productionNumber
+                ? '<button type="button" data-open-batch="' + escapeHtml(piece.productionNumber) + '" class="font-mono font-bold text-blue-700 hover:underline decoration-dotted">' + escapeHtml(piece.productionNumber) + '</button>'
+                : '<strong class="text-slate-900 font-mono">—</strong>') +
+            '</div>' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Line Material</span><strong class="text-slate-900">' + escapeHtml(piece.material) + '</strong></div>' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">Production Date</span><strong class="text-slate-900 font-mono">' + escapeHtml(piece.prodDate) + '</strong></div>' +
             '<div><span class="block text-[10px] uppercase text-slate-500 font-semibold">QC Inspect Date</span><strong class="text-slate-900 font-mono">' + (piece.qcDate ? escapeHtml(piece.qcDate + (piece.qcTime ? ' ' + piece.qcTime : '')) : 'Not scanned yet') + '</strong></div>' +
@@ -1221,6 +1229,9 @@
         })();
 
         const g = GRADE_META[p.grade] || GRADE_META.G1;
+        const linkedBatch = p.productionNumber
+          ? state.batches.find(b => b.productionNumber.toUpperCase() === p.productionNumber.toUpperCase())
+          : null;
         box.innerHTML =
           '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">' +
             '<div id="lookup-details-col" class="lg:col-span-8 space-y-3">' +
@@ -1228,11 +1239,17 @@
                 '<span class="font-mono text-base font-extrabold text-slate-900">' + escapeHtml(p.barcode) + '</span>' +
                 '<span class="px-2.5 py-0.5 rounded-full border text-xs font-bold ' + g.badgeClass + '">' + g.label + ' (' + g.code + ' • ' + g.ar + ')</span>' +
                 '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ' + (p.status === 'SCANNED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700') + '">' + escapeHtml(p.status) + '</span>' +
-                (p.productionNumber ? '<span class="px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 font-mono text-[11px] font-bold">Prod #: ' + escapeHtml(p.productionNumber) + '</span>' : '') +
+                (p.productionNumber ? '<button type="button" data-open-batch="' + escapeHtml(p.productionNumber) + '" class="px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-mono text-[11px] font-bold underline decoration-dotted transition" title="Open Production Order & all related pieces">Prod #: ' + escapeHtml(p.productionNumber) + (linkedBatch && linkedBatch.isArchived ? ' (Archived)' : '') + '</button>' : '') +
               '</div>' +
               '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">' +
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Model Number</span><p class="font-mono font-bold text-sm text-blue-700 mt-0.5">' + escapeHtml(p.modelCode) + '</p><p class="text-slate-600 mt-0.5">' + escapeHtml(p.nameEn) + '</p>' + (p.nameAr ? '<p class="text-slate-500" dir="rtl">' + escapeHtml(p.nameAr) + '</p>' : '') + '</div>' +
-                '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Production Number</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + escapeHtml(p.productionNumber || 'Unassigned') + '</p><p class="text-slate-500 mt-0.5">' + escapeHtml(p.material) + '</p></div>' +
+                '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Production Order</span>' +
+                  (p.productionNumber
+                    ? '<button type="button" data-open-batch="' + escapeHtml(p.productionNumber) + '" class="font-mono font-bold text-sm text-blue-700 hover:underline decoration-dotted mt-0.5 text-left">' + escapeHtml(p.productionNumber) + '</button>'
+                    : '<p class="font-mono font-bold text-sm text-slate-900 mt-0.5">Unassigned</p>') +
+                  '<p class="text-slate-500 mt-0.5">' + escapeHtml(p.material) + (linkedBatch && linkedBatch.isArchived ? ' • Archived' : '') + '</p>' +
+                  (linkedBatch && linkedBatch.notes ? '<p class="text-[11px] text-slate-600 mt-1 truncate" title="' + escapeHtml(linkedBatch.notes) + '">Note: ' + escapeHtml(linkedBatch.notes) + '</p>' : '') +
+                '</div>' +
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of Production</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + escapeHtml(p.prodDate) + '</p><p class="text-slate-500 mt-0.5">Piece #' + String(p.seq).padStart(4, '0') + '</p></div>' +
                 '<div class="bg-white rounded-xl border border-slate-200 p-3"><span class="block text-[10px] uppercase font-semibold text-slate-500">Day of QC Inspect</span><p class="font-mono font-bold text-sm text-slate-900 mt-0.5">' + (p.qcDate ? escapeHtml(p.qcDate) : 'Not Scanned Yet') + '</p><p class="text-slate-500 mt-0.5">' + (p.qcTime ? 'Time: ' + escapeHtml(p.qcTime) + ' • ' : '') + escapeHtml(p.inspector || '—') + '</p></div>' +
               '</div>' +
@@ -1297,7 +1314,11 @@
               '<button type="button" data-trace-bc="' + escapeHtml(p.barcode) + '" class="hover:text-blue-600 underline decoration-dotted">' + escapeHtml(p.barcode) + '</button>' +
             '</td>' +
             '<td class="px-3 py-2.5"><span class="font-bold text-slate-800">' + escapeHtml(p.modelCode) + '</span> <span class="text-slate-500">— ' + escapeHtml(p.nameEn) + '</span></td>' +
-            '<td class="px-3 py-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">' + (p.productionNumber ? escapeHtml(p.productionNumber) : '<span class="text-slate-400">—</span>') + '</td>' +
+            '<td class="px-3 py-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">' +
+              (p.productionNumber
+                ? '<button type="button" data-open-batch="' + escapeHtml(p.productionNumber) + '" class="font-bold text-blue-700 hover:underline decoration-dotted" title="View Production Order & all pieces">' + escapeHtml(p.productionNumber) + '</button>'
+                : '<span class="text-slate-400">—</span>') +
+            '</td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + mCls + '">' + escapeHtml(p.material) + '</span></td>' +
             '<td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass + '">' + g.code + ' • ' + g.label + '</span></td>' +
             '<td class="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">' + escapeHtml(p.prodDate) + '</td>' +
@@ -1825,7 +1846,7 @@
         noneOpt.textContent = 'No Production Batch Selected';
         select.appendChild(noneOpt);
 
-        state.batches.forEach(b => {
+        state.batches.filter(b => !b.isArchived).forEach(b => {
           const opt = document.createElement('option');
           opt.value = b.productionNumber;
           const mCount = Array.isArray(b.materials) ? b.materials.length : 0;
@@ -1850,42 +1871,70 @@
       function renderBatchesTable() {
         const tbody = document.getElementById('batches-tbody');
         if (!tbody) return;
-        tbody.replaceChildren();
-        ui.visibleIds.batches = state.batches.map(b => b.productionNumber);
 
-        if (state.batches.length === 0) {
-          ui.selections.batches.clear();
+        const activeCount = state.batches.filter(b => !b.isArchived).length;
+        const archivedCount = state.batches.filter(b => b.isArchived).length;
+        const actCountEl = document.getElementById('batches-active-count');
+        const archCountEl = document.getElementById('batches-archived-count');
+        if (actCountEl) actCountEl.textContent = activeCount;
+        if (archCountEl) archCountEl.textContent = archivedCount;
+
+        const searchEl = document.getElementById('batches-search');
+        const search = (searchEl ? searchEl.value : '').trim().toLowerCase();
+        const filtered = state.batches.filter(b => {
+          if (ui.batchFilter === 'active' && b.isArchived) return false;
+          if (ui.batchFilter === 'archived' && !b.isArchived) return false;
+          if (!search) return true;
+          return b.productionNumber.toLowerCase().includes(search) ||
+                 (b.notes && b.notes.toLowerCase().includes(search)) ||
+                 (b.materialCategory && b.materialCategory.toLowerCase().includes(search));
+        });
+
+        tbody.replaceChildren();
+        ui.visibleIds.batches = filtered.map(b => b.productionNumber);
+
+        if (filtered.length === 0) {
           const tr = document.createElement('tr');
           const td = document.createElement('td');
           td.colSpan = 6;
           td.className = 'px-4 py-8 text-center text-slate-500';
-          td.textContent = 'No production batches yet. Click "Add Production Batch" to create a Production Number and configure its raw materials.';
+          td.textContent = ui.batchFilter === 'archived'
+            ? 'No archived production orders yet.'
+            : 'No production orders match the current filter. Click "Add Production Batch" to create one.';
           tr.appendChild(td);
           tbody.appendChild(tr);
           syncSelectionUI('batches');
           return;
         }
 
-        state.batches.forEach(b => {
-          const isActive = b.productionNumber === state.activeProductionNumber || b.isActive;
+        filtered.forEach(b => {
+          const isActive = !b.isArchived && (b.productionNumber === state.activeProductionNumber || b.isActive);
           const tr = document.createElement('tr');
           tr.className = 'hover:bg-slate-50';
           tr.appendChild(createSelectCell('batches', b.productionNumber));
 
-          // Production Number + Active badge
+          // Production Number (clickable -> opens full order + pieces) + Active/Archived badge
           const tdPn = document.createElement('td');
           tdPn.className = 'px-4 py-2.5 whitespace-nowrap';
           const pnWrap = document.createElement('div');
           pnWrap.className = 'flex items-center gap-2';
-          const pnCode = document.createElement('span');
-          pnCode.className = 'font-mono font-bold text-slate-900';
-          pnCode.textContent = b.productionNumber;
-          pnWrap.appendChild(pnCode);
+          const pnBtn = document.createElement('button');
+          pnBtn.type = 'button';
+          pnBtn.dataset.openBatch = b.productionNumber;
+          pnBtn.title = 'Open Production Order & all related pieces';
+          pnBtn.className = 'font-mono font-bold text-blue-700 hover:underline decoration-dotted cursor-pointer';
+          pnBtn.textContent = b.productionNumber;
+          pnWrap.appendChild(pnBtn);
           if (isActive) {
             const actBadge = document.createElement('span');
             actBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase';
             actBadge.textContent = 'Active';
             pnWrap.appendChild(actBadge);
+          } else if (b.isArchived) {
+            const archBadge = document.createElement('span');
+            archBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold uppercase';
+            archBadge.textContent = 'Archived';
+            pnWrap.appendChild(archBadge);
           }
           tdPn.appendChild(pnWrap);
 
@@ -1929,7 +1978,7 @@
           // Actions
           const tdAct = document.createElement('td');
           tdAct.className = 'px-4 py-2.5 text-right whitespace-nowrap space-x-1';
-          if (!isActive) {
+          if (!isActive && !b.isArchived) {
             const actBtn = document.createElement('button');
             actBtn.type = 'button';
             actBtn.dataset.activateBatch = b.productionNumber;
@@ -1937,12 +1986,35 @@
             actBtn.textContent = 'Set Active';
             tdAct.appendChild(actBtn);
           }
+          const viewBtn = document.createElement('button');
+          viewBtn.type = 'button';
+          viewBtn.dataset.openBatch = b.productionNumber;
+          viewBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition';
+          viewBtn.textContent = 'View Pieces';
+          tdAct.appendChild(viewBtn);
+
           const editBtn = document.createElement('button');
           editBtn.type = 'button';
           editBtn.dataset.editBatch = b.productionNumber;
           editBtn.className = 'px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition';
           editBtn.textContent = 'Configure';
           tdAct.appendChild(editBtn);
+
+          if (b.isArchived) {
+            const restoreBtn = document.createElement('button');
+            restoreBtn.type = 'button';
+            restoreBtn.dataset.unarchiveBatch = b.productionNumber;
+            restoreBtn.className = 'px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition';
+            restoreBtn.textContent = 'Restore';
+            tdAct.appendChild(restoreBtn);
+          } else {
+            const archBtn = document.createElement('button');
+            archBtn.type = 'button';
+            archBtn.dataset.archiveBatch = b.productionNumber;
+            archBtn.className = 'px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-semibold transition';
+            archBtn.textContent = 'Archive';
+            tdAct.appendChild(archBtn);
+          }
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
@@ -2144,6 +2216,10 @@
         state.activeProductionNumber = cleanPn;
         state.batches.forEach(b => {
           b.isActive = Boolean(cleanPn && b.productionNumber === cleanPn);
+          if (b.isActive) {
+            b.isArchived = false;
+            b.archivedAt = null;
+          }
         });
         saveState();
         if (cleanPn && backendOnline && window.InspectoAPI) {
@@ -2153,6 +2229,229 @@
         }
         renderAll();
         showToast(cleanPn ? ('Active Production Number set to ' + cleanPn) : 'Cleared active production number.', 'info');
+      }
+
+      async function setProductionBatchArchived(pn, archived) {
+        const cleanPn = String(pn || '').trim().toUpperCase();
+        if (!cleanPn) return;
+        const nowIso = new Date().toISOString();
+        const b = state.batches.find(x => x.productionNumber === cleanPn);
+        if (b) {
+          b.isArchived = Boolean(archived);
+          b.archivedAt = archived ? nowIso : null;
+          if (archived) {
+            b.isActive = false;
+            if (state.activeProductionNumber === cleanPn) state.activeProductionNumber = '';
+          }
+        }
+        saveState();
+        if (backendOnline && window.InspectoAPI) {
+          try {
+            if (archived) await window.InspectoAPI.archiveBatch(cleanPn);
+            else await window.InspectoAPI.unarchiveBatch(cleanPn);
+          } catch (_) {}
+        }
+        renderAll();
+        showToast(archived ? ('Archived production order ' + cleanPn) : ('Restored production order ' + cleanPn), 'success');
+      }
+
+      let activeBatchDetail = null;
+
+      function renderBatchDetailPieces() {
+        const tbody = document.getElementById('bd-pieces-tbody');
+        if (!tbody || !activeBatchDetail) return;
+        const search = (document.getElementById('bd-pieces-search').value || '').trim().toLowerCase();
+        const gradeF = document.getElementById('bd-pieces-grade').value;
+
+        const pieces = (activeBatchDetail.pieces || []).filter(p => {
+          if (gradeF !== 'ALL' && p.grade !== gradeF) return false;
+          if (!search) return true;
+          return p.barcode.toLowerCase().includes(search) ||
+                 p.modelCode.toLowerCase().includes(search) ||
+                 (p.nameEn && p.nameEn.toLowerCase().includes(search)) ||
+                 (p.nameAr && p.nameAr.toLowerCase().includes(search)) ||
+                 (p.defectReason && p.defectReason.toLowerCase().includes(search)) ||
+                 (p.notes && p.notes.toLowerCase().includes(search));
+        });
+
+        document.getElementById('bd-pieces-count').textContent = pieces.length;
+        tbody.replaceChildren();
+        if (pieces.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 7;
+          td.className = 'px-4 py-8 text-center text-slate-500';
+          td.textContent = 'No pieces recorded under this production order match the filter.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        pieces.forEach(p => {
+          const g = GRADE_META[p.grade] || GRADE_META.G1;
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+
+          const tdBc = document.createElement('td');
+          tdBc.className = 'px-3 py-2 font-mono font-bold whitespace-nowrap';
+          const bcBtn = document.createElement('button');
+          bcBtn.type = 'button';
+          bcBtn.className = 'text-blue-700 hover:underline decoration-dotted';
+          bcBtn.textContent = p.barcode;
+          bcBtn.addEventListener('click', () => {
+            document.getElementById('batch-detail-modal').classList.add('hidden');
+            switchTab('lookup');
+            document.getElementById('lookup-input').value = p.barcode;
+            renderLookupResult(p.barcode);
+          });
+          tdBc.appendChild(bcBtn);
+
+          const tdModel = document.createElement('td');
+          tdModel.className = 'px-3 py-2';
+          const mTop = document.createElement('div');
+          mTop.className = 'font-bold text-slate-800';
+          mTop.textContent = p.modelCode;
+          const mSub = document.createElement('div');
+          mSub.className = 'text-[10px] text-slate-500 truncate max-w-[160px]';
+          mSub.textContent = p.nameAr || p.nameEn;
+          tdModel.appendChild(mTop);
+          tdModel.appendChild(mSub);
+
+          const tdGrade = document.createElement('td');
+          tdGrade.className = 'px-3 py-2 whitespace-nowrap';
+          const gSpan = document.createElement('span');
+          gSpan.className = 'px-2 py-0.5 rounded-full border text-[10px] font-bold ' + g.badgeClass;
+          gSpan.textContent = g.code;
+          tdGrade.appendChild(gSpan);
+
+          const tdDef = document.createElement('td');
+          tdDef.className = 'px-3 py-2 text-slate-600 max-w-[200px] truncate';
+          const defTxt = [p.defectReason, p.notes].filter(Boolean).join(' — ');
+          tdDef.textContent = defTxt || '—';
+          if (defTxt) tdDef.title = defTxt;
+
+          const tdProd = document.createElement('td');
+          tdProd.className = 'px-3 py-2 font-mono text-slate-600 whitespace-nowrap';
+          tdProd.textContent = p.prodDate || '—';
+
+          const tdQc = document.createElement('td');
+          tdQc.className = 'px-3 py-2 font-mono text-slate-600 whitespace-nowrap';
+          tdQc.textContent = p.qcDate || 'Pending';
+
+          const tdStatus = document.createElement('td');
+          tdStatus.className = 'px-3 py-2 whitespace-nowrap';
+          const stSpan = document.createElement('span');
+          stSpan.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold ' + (p.status === 'SCANNED' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600');
+          stSpan.textContent = p.status;
+          tdStatus.appendChild(stSpan);
+
+          tr.appendChild(tdBc);
+          tr.appendChild(tdModel);
+          tr.appendChild(tdGrade);
+          tr.appendChild(tdDef);
+          tr.appendChild(tdProd);
+          tr.appendChild(tdQc);
+          tr.appendChild(tdStatus);
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function openBatchDetailModal(productionNumber) {
+        const pn = String(productionNumber || '').trim().toUpperCase();
+        if (!pn) return;
+
+        let detail = null;
+        if (backendOnline && window.InspectoAPI) {
+          try {
+            detail = await window.InspectoAPI.getBatchDetails(pn);
+          } catch (_) {}
+        }
+        if (!detail) {
+          const localBatch = state.batches.find(b => b.productionNumber.toUpperCase() === pn) || {
+            productionNumber: pn,
+            materialCategory: 'All',
+            notes: '',
+            isActive: state.activeProductionNumber === pn,
+            isArchived: false,
+            archivedAt: null,
+            createdAt: '',
+            updatedAt: '',
+            materials: []
+          };
+          const localPieces = state.pieces.filter(p => (p.productionNumber || '').toUpperCase() === pn);
+          const total = localPieces.length;
+          const g1 = localPieces.filter(p => p.grade === 'G1').length;
+          const g2 = localPieces.filter(p => p.grade === 'G2').length;
+          const sc = localPieces.filter(p => p.grade === 'SC').length;
+          detail = {
+            batch: localBatch,
+            summary: { total, g1, g2, sc, yieldPct: total > 0 ? Math.round((g1 / total) * 1000) / 10 : 0 },
+            pieces: localPieces
+          };
+        }
+
+        activeBatchDetail = detail;
+        const b = detail.batch;
+        const s = detail.summary;
+
+        document.getElementById('bd-title').textContent = b.productionNumber;
+        const stBadge = document.getElementById('bd-status-badge');
+        if (b.isArchived) {
+          stBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold uppercase';
+          stBadge.textContent = 'Archived';
+        } else if (b.isActive) {
+          stBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase';
+          stBadge.textContent = 'Active';
+        } else {
+          stBadge.className = 'px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold uppercase';
+          stBadge.textContent = 'Open';
+        }
+
+        const catBadge = document.getElementById('bd-cat-badge');
+        catBadge.className = 'px-2 py-0.5 rounded-full border text-[10px] font-semibold ' + (MAT_BADGE[b.materialCategory] || MAT_BADGE['All']);
+        catBadge.textContent = b.materialCategory || 'All';
+
+        const archBtn = document.getElementById('btn-bd-archive-toggle');
+        archBtn.textContent = b.isArchived ? 'Restore Order' : 'Archive Order';
+
+        document.getElementById('bd-kpi-total').textContent = s.total;
+        document.getElementById('bd-kpi-g1').textContent = s.g1;
+        document.getElementById('bd-kpi-g2').textContent = s.g2;
+        document.getElementById('bd-kpi-sc').textContent = s.sc;
+        document.getElementById('bd-kpi-yield').textContent = s.yieldPct + '%';
+
+        document.getElementById('bd-notes').textContent = b.notes || 'No notes recorded for this production order.';
+        const datesParts = [];
+        if (b.createdAt) datesParts.push('Created: ' + b.createdAt.slice(0, 10));
+        if (b.archivedAt) datesParts.push('Archived: ' + b.archivedAt.slice(0, 10));
+        document.getElementById('bd-dates').textContent = datesParts.join(' • ');
+
+        const matsList = document.getElementById('bd-materials-list');
+        matsList.replaceChildren();
+        const mats = Array.isArray(b.materials) ? b.materials : [];
+        if (mats.length === 0) {
+          const none = document.createElement('span');
+          none.className = 'text-slate-400 italic';
+          none.textContent = 'No raw materials configured for this production order.';
+          matsList.appendChild(none);
+        } else {
+          mats.forEach(m => {
+            const pill = document.createElement('span');
+            pill.className = 'px-2 py-0.5 rounded-lg border text-[11px] font-semibold ' + (MAT_BADGE[m.category] || MAT_BADGE['Both']);
+            let txt = m.code + ' — ' + m.name;
+            if (m.lotNumber) txt += ' (Lot: ' + m.lotNumber + ')';
+            if (m.ratio) txt += ' [' + m.ratio + ']';
+            pill.textContent = txt;
+            matsList.appendChild(pill);
+          });
+        }
+
+        document.getElementById('bd-pieces-search').value = '';
+        document.getElementById('bd-pieces-grade').value = 'ALL';
+        renderBatchDetailPieces();
+
+        document.getElementById('batch-detail-modal').classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
       }
 
       let pendingDefectBarcodes = [];
@@ -2465,6 +2764,57 @@
         });
         const rmSearchEl = document.getElementById('raw-mat-search');
         if (rmSearchEl) rmSearchEl.addEventListener('input', renderRawMaterialsTable);
+
+        // Production Orders Archive Filter & Search
+        document.querySelectorAll('[data-batch-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ui.batchFilter = btn.dataset.batchFilter;
+            document.querySelectorAll('[data-batch-filter]').forEach(b => b.classList.toggle('active', b === btn));
+            renderBatchesTable();
+          });
+        });
+        const batchesSearchEl = document.getElementById('batches-search');
+        if (batchesSearchEl) batchesSearchEl.addEventListener('input', renderBatchesTable);
+
+        // Batch Detail Modal Controls
+        const bdModal = document.getElementById('batch-detail-modal');
+        const btnCloseBd = document.getElementById('btn-close-bd-modal');
+        if (btnCloseBd) btnCloseBd.addEventListener('click', () => bdModal.classList.add('hidden'));
+        const bdSearch = document.getElementById('bd-pieces-search');
+        if (bdSearch) bdSearch.addEventListener('input', renderBatchDetailPieces);
+        const bdGrade = document.getElementById('bd-pieces-grade');
+        if (bdGrade) bdGrade.addEventListener('change', renderBatchDetailPieces);
+        const btnBdArch = document.getElementById('btn-bd-archive-toggle');
+        if (btnBdArch) {
+          btnBdArch.addEventListener('click', async () => {
+            if (!activeBatchDetail || !activeBatchDetail.batch) return;
+            const b = activeBatchDetail.batch;
+            await setProductionBatchArchived(b.productionNumber, !b.isArchived);
+            openBatchDetailModal(b.productionNumber);
+          });
+        }
+        const btnBdConf = document.getElementById('btn-bd-configure');
+        if (btnBdConf) {
+          btnBdConf.addEventListener('click', () => {
+            if (!activeBatchDetail || !activeBatchDetail.batch) return;
+            const pn = activeBatchDetail.batch.productionNumber;
+            const b = state.batches.find(x => x.productionNumber === pn) || activeBatchDetail.batch;
+            bdModal.classList.add('hidden');
+            openBatchModal(b);
+          });
+        }
+        const btnBulkArchBatches = document.getElementById('btn-bulk-archive-batches');
+        if (btnBulkArchBatches) {
+          btnBulkArchBatches.addEventListener('click', async () => {
+            const pns = Array.from(ui.selections.batches);
+            if (pns.length === 0) return;
+            for (const pn of pns) {
+              await setProductionBatchArchived(pn, true);
+            }
+            ui.selections.batches.clear();
+            renderAll();
+          });
+        }
 
         // Raw Material Modal
         const rmModal = document.getElementById('raw-material-modal');
@@ -3168,6 +3518,21 @@
               renderAll();
               showToast('Removed raw material.', 'info');
             });
+            return;
+          }
+          const openBatchBtn = e.target.closest('[data-open-batch]');
+          if (openBatchBtn) {
+            openBatchDetailModal(openBatchBtn.dataset.openBatch);
+            return;
+          }
+          const archBatchBtn = e.target.closest('[data-archive-batch]');
+          if (archBatchBtn) {
+            setProductionBatchArchived(archBatchBtn.dataset.archiveBatch, true);
+            return;
+          }
+          const unarchBatchBtn = e.target.closest('[data-unarchive-batch]');
+          if (unarchBatchBtn) {
+            setProductionBatchArchived(unarchBatchBtn.dataset.unarchiveBatch, false);
             return;
           }
           const actBatch = e.target.closest('[data-activate-batch]');

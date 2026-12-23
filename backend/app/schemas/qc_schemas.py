@@ -84,6 +84,8 @@ class ProductionBatchRecord(BaseModel):
     materialCategory: str
     notes: str = ""
     isActive: bool = False
+    isArchived: bool = False
+    archivedAt: Optional[str] = None
     createdAt: str
     updatedAt: str
     materials: List[BatchMaterialDetail] = Field(default_factory=list)
@@ -129,6 +131,20 @@ class PieceRecord(BaseModel):
     productionNumber: str = ""
     rawMaterials: List[BatchMaterialDetail] = Field(default_factory=list)
     createdAt: str
+
+
+class ProductionBatchSummary(BaseModel):
+    total: int
+    g1: int
+    g2: int
+    sc: int
+    yieldPct: float
+
+
+class ProductionBatchDetailResponse(BaseModel):
+    batch: ProductionBatchRecord
+    summary: ProductionBatchSummary
+    pieces: List[PieceRecord] = Field(default_factory=list)
 
 
 class ScanResultResponse(BaseModel):
