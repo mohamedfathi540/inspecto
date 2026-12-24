@@ -129,11 +129,6 @@ export function SpecsOverviewPage() {
           <h1 className="text-2xl font-extrabold text-slate-900">
             {isAr ? "المواصفات الكاملة للمنتجات" : "Product Full Specifications"}
           </h1>
-          <p className="text-sm text-slate-600">
-            {isAr
-              ? "بطاقات المواصفات الفنية ISO 13485 والصور لكل تصنيفات المنتجات"
-              : "Bilingual ISO 13485 technical sheets, multi-photo galleries, and BOM across all 4 categories"}
-          </p>
         </div>
 
         <Can permission="specs:manage">

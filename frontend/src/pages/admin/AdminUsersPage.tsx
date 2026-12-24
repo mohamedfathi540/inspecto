@@ -93,9 +93,6 @@ export function AdminUsersPage() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">User Management &amp; RBAC</h1>
-          <p className="text-sm text-slate-600">
-            Assign roles and granular permissions across Foam Line, Product Specs, Materials, and Admin.
-          </p>
         </div>
         <button
           type="button"

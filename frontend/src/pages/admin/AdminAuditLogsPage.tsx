@@ -24,9 +24,6 @@ export function AdminAuditLogsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Activity Audit Log</h1>
-          <p className="text-sm text-slate-600">
-            Append-only record of authentication, spec imports/edits, photo uploads, materials, and BOM changes.
-          </p>
         </div>
         <button
           type="button"

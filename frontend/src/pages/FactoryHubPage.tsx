@@ -58,11 +58,6 @@ export function FactoryHubPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               {isAr ? `مرحباً، ${user?.full_name || ""}` : `Welcome back, ${user?.full_name || ""}`}
             </h1>
-            <p className="text-sm text-slate-300 mt-1.5 max-w-2xl">
-              {isAr
-                ? "اختر الوحدة التشغيلية للبدء: خط الفوم والباركود، مواصفات المنتجات ISO 13485، خامات أقسام المصنع الأربعة، أو الإدارة."
-                : "Select a factory module below to manage Foam Line QC, ISO 13485 Product Full Specifications, 4-Section Factory Materials, or Governance."}
-            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-3 shrink-0">
@@ -111,11 +106,6 @@ export function FactoryHubPage() {
               <h2 className="text-lg font-extrabold text-slate-900 mt-4">
                 {isAr ? "خط الفوم — الجودة والباركود" : "Foam Line QC & Barcode"}
               </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                {isAr
-                  ? "طباعة ومسح باركود القطع، تعبئة الكراتين، تتبع الخامات، أوامر التشغيل والتقارير اليومية."
-                  : "Print & Scan workstation, warehouse box packing, barcode traceability, production batches, and daily reports."}
-              </p>
 
               <div className="flex flex-wrap gap-2 mt-4">
                 <Link
@@ -176,11 +166,6 @@ export function FactoryHubPage() {
               <h2 className="text-lg font-extrabold text-slate-900 mt-4">
                 {isAr ? "المواصفات الكاملة للمنتجات" : "Product Full Specifications"}
               </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                {isAr
-                  ? "كتالوج المنتجات بـ 4 تصنيفات، بطاقات المواصفات ثنائية اللغة، معرض الصور، واستيراد ملفات XLSM."
-                  : "Browse 4 product categories with bilingual ISO 13485 technical sheets, multi-photo galleries, BOM links, and XLSM import."}
-              </p>
 
               <div className="flex flex-wrap gap-2 mt-4">
                 {categories.map((cat) => (
@@ -223,11 +208,6 @@ export function FactoryHubPage() {
               <h2 className="text-lg font-extrabold text-slate-900 mt-4">
                 {isAr ? "دليل خامات المصنع (4 أقسام)" : "Factory Materials Master"}
               </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                {isAr
-                  ? "إدارة مفتوحة لخامات حقن الفوم، خط الحياكة والأقمشة، خط الأحذية والجلود، والتعبئة والخامات العامة."
-                  : "Open, schema-driven master catalog across Foam Injection, Sewing Line, Shoes Line, and Packaging & General."}
-              </p>
 
               <div className="flex flex-wrap gap-2 mt-4">
                 {sections.map((sec) => (
@@ -270,11 +250,6 @@ export function FactoryHubPage() {
               <h2 className="text-lg font-extrabold text-slate-900 mt-4">
                 {isAr ? "الإدارة وسجل النشاط" : "Admin & Governance"}
               </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                {isAr
-                  ? "إدارة حسابات الموظفين، الصلاحيات الدقيقة لكل وحدة، وسجل النشاط غير القابل للتعديل."
-                  : "Manage internal user accounts, granular RBAC permissions, password resets, and the append-only Activity Audit Log."}
-              </p>
 
               <div className="flex flex-wrap gap-2 mt-4">
                 <Link

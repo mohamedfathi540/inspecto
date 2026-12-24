@@ -57,11 +57,6 @@ export function ControlSheetPage() {
           <h1 className="text-2xl font-extrabold text-slate-900">
             {isAr ? "لوحة أوامر الفحص بالمسح الواحد (A4)" : "Control Sheet (A4) — 1-Scan Commands"}
           </h1>
-          <p className="text-sm text-slate-600">
-            {isAr
-              ? "اختر الموديلات ثم اطبع لوحة A4 مغلفة للاستخدام بدون شاشة بمسح باركود واحد لكل قطعة."
-              : "Select models and print a laminated A4 sheet for screen-free 1-Scan QC operation."}
-          </p>
         </div>
 
         <button

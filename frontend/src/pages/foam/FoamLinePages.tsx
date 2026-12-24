@@ -845,9 +845,6 @@ export function FoamBatchesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-slate-900">Production Batches (Foam Injection)</h1>
-        <p className="text-sm text-slate-600">
-          Materials below are live-synced with the <strong>Foam Injection</strong> section of Materials Master.
-        </p>
       </div>
 
       <Can permission="materials:manage">

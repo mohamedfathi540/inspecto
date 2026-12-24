@@ -64,11 +64,6 @@ export function MaterialsMasterPage() {
           <h1 className="text-2xl font-extrabold text-slate-900">
             {isAr ? "دليل خامات المصنع (4 أقسام)" : "Factory Materials Master"}
           </h1>
-          <p className="text-sm text-slate-600">
-            {isAr
-              ? "إدارة مفتوحة وقابلة للتوسعة لخامات الفوم، الحياكة، الأحذية، والتعبئة"
-              : "Open, schema-driven master catalog across Foam Injection, Sewing Line, Shoes Line, and Packaging"}
-          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
