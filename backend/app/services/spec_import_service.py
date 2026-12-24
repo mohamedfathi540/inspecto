@@ -49,6 +49,8 @@ def _clean_cell_value(val: Any) -> str:
     text = str(val).strip()
     if not text or PLACEHOLDER_RE.match(text):
         return ""
+    if _normalize_label(text) in ("صوره المنتج", "product photo", "product image"):
+        return ""
     return text
 
 
@@ -114,8 +116,15 @@ def _split_bilingual_name(raw: str, fallback_code: str) -> Tuple[str, str]:
                     else:
                         en_parts.append(s)
             else:
-                ar_parts.append(p)
-                en_parts.append(p)
+                # Separate Arabic and Latin runs within the same line (e.g., "Medical Mattress 10 CM   مرتبة طبية")
+                ar_tokens = re.findall(r"[\u0600-\u06FF0-9\-\(\)]+", p)
+                ar_only = " ".join(t for t in ar_tokens if ARABIC_CHAR_RE.search(t)).strip()
+                en_only = re.sub(r"[\u0600-\u06FF]+", " ", p)
+                en_only = re.sub(r"\s+", " ", en_only).strip(" -–—/")
+                if en_only:
+                    en_parts.append(en_only)
+                if ar_only:
+                    ar_parts.append(ar_only)
 
     name_en = " ".join(en_parts).strip() or clean
     name_ar = " ".join(ar_parts).strip()
@@ -172,6 +181,7 @@ LABEL_MAP: Dict[str, str] = {
     "الوزن الاجمالي بالكسوه": "grossWeightSpec",
     "الوزن الاجمالي": "grossWeightSpec",
     "ابعاد الكرتونه": "cartonDimensionsCm",
+    "التعبئه النهائيه": "cartonDimensionsCm",
     "الالوان المتاحه": "availableColors",
     "الانضغاط": "compressionSpec",
     "زمن الارتداد": "reboundTimeSpec",
@@ -184,6 +194,7 @@ LABEL_MAP: Dict[str, str] = {
     "الاستخدام الاساسي": "intendedUseAr",
     "الاستخدام الاساسى": "intendedUseAr",
     "intended use": "intendedUseEn",
+    "usage instructions": "intendedUseEn",
     "غير مناسب لـ": "contraindications",
     "غير مناسب ل": "contraindications",
     "contraindications": "contraindications",
