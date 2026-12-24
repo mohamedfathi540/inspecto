@@ -176,7 +176,7 @@ export function FoamWorkstationPage() {
     e.preventDefault();
     const raw = cmdInput.trim().toUpperCase();
     if (!raw) return;
-    if (raw === "CMD-UNDO" || raw.startsWith("CMD-PRINT-")) {
+    if (raw.startsWith("CMD-")) {
       cmdMut.mutate(raw);
     } else {
       // Also accept regular piece barcodes seamlessly in 1-Scan Mode!
@@ -269,7 +269,7 @@ export function FoamWorkstationPage() {
                     {isAr ? "ماسح أوامر المسح الواحد (1-Scan)" : "Screen-Free 1-Scan Command Scanner"}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Scan <code className="font-mono font-bold">CMD-PRINT-&lt;MODEL&gt;-G1|G2|SC</code>,{" "}
+                    Scan <code className="font-mono font-bold">CMD-&lt;MODEL&gt;-G1|G2|SC</code>,{" "}
                     <code className="font-mono font-bold">CMD-UNDO</code>, or any piece barcode.
                   </p>
                 </div>
@@ -302,7 +302,7 @@ export function FoamWorkstationPage() {
                 autoFocus
                 value={cmdInput}
                 onChange={(e) => setCmdInput(e.target.value)}
-                placeholder="Scan CMD-PRINT-HT101L-G1 or CMD-UNDO..."
+                placeholder="Scan CMD-HT101L-G1 or CMD-UNDO..."
                 className="flex-1 px-4 py-3 rounded-xl border-2 border-blue-300 text-base font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <button

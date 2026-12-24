@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 # Barcode format: {MODEL}-{MMYYDD}-{G1|G2|SC}-{SEQ}
 BARCODE_RE = re.compile(r"^([A-Z0-9]+)-(\d{6})-(G1|G2|SC)-(\d{3,6})$")
-CMD_PRINT_RE = re.compile(r"^CMD-([A-Z0-9]+)-(G1|G2|SC)$")
+CMD_PRINT_RE = re.compile(r"^CMD-(?:PRINT-)?([A-Z0-9]+)-(G1|G2|SC)$")
 
 
 def iso_to_mmyydd(iso_date: str) -> str:

@@ -196,15 +196,15 @@ export function ControlSheetPage() {
                 <div className="grid grid-cols-3 gap-2">
                   <div className="border border-emerald-300 rounded-lg p-1.5 text-center">
                     <div className="text-[10px] font-extrabold text-emerald-700 mb-1">G1 — PASS</div>
-                    <Code128Barcode value={`CMD-PRINT-${m.code}-G1`} height={34} />
+                    <Code128Barcode value={`CMD-${m.code}-G1`} height={34} />
                   </div>
                   <div className="border border-amber-300 rounded-lg p-1.5 text-center">
                     <div className="text-[10px] font-extrabold text-amber-700 mb-1">G2 — 2ND</div>
-                    <Code128Barcode value={`CMD-PRINT-${m.code}-G2`} height={34} />
+                    <Code128Barcode value={`CMD-${m.code}-G2`} height={34} />
                   </div>
                   <div className="border border-rose-300 rounded-lg p-1.5 text-center">
                     <div className="text-[10px] font-extrabold text-rose-700 mb-1">SC — SCRAP</div>
-                    <Code128Barcode value={`CMD-PRINT-${m.code}-SC`} height={34} />
+                    <Code128Barcode value={`CMD-${m.code}-SC`} height={34} />
                   </div>
                 </div>
               </div>
