@@ -14,7 +14,7 @@ export COMPOSE_PROJECT_NAME="inspecto"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$SCRIPT_DIR/backend"
-FRONTEND_DIR="$SCRIPT_DIR/frontend/public"
+FRONTEND_DIR="$SCRIPT_DIR/frontend"
 COMPOSE_FILE="$SCRIPT_DIR/Docker/docker-compose.dev.yml"
 ENV_FILE="$SCRIPT_DIR/.env"
 ENV_EXAMPLE="$SCRIPT_DIR/.env.example"
@@ -36,6 +36,7 @@ if [ ! -f "$ENV_FILE" ] && [ -f "$ENV_EXAMPLE" ]; then
 fi
 
 export DB_PATH="${DB_PATH:-$BACKEND_DIR/data/inspecto.db}"
+export UPLOAD_DIR="${UPLOAD_DIR:-$BACKEND_DIR/data/uploads}"
 export CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:${PORT_NGINX},http://localhost:${PORT_FRONTEND},http://127.0.0.1:${PORT_NGINX},http://127.0.0.1:${PORT_FRONTEND}}"
 
 # Clean up prior dev processes
@@ -68,9 +69,15 @@ echo "==> 3/4 Starting FastAPI backend on :${PORT_BACKEND}..."
   echo "$!" > "$BACKEND_PID"
 )
 
-echo "==> 4/4 Starting frontend static server on :${PORT_FRONTEND}..."
-nohup python3 -m http.server "$PORT_FRONTEND" --bind "$DEV_BIND_HOST" --directory "$FRONTEND_DIR" </dev/null > "$LOG_DIR/frontend.log" 2>&1 &
-echo "$!" > "$FRONTEND_PID"
+echo "==> 4/4 Starting Vite React frontend dev server on :${PORT_FRONTEND}..."
+if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
+  (cd "$FRONTEND_DIR" && npm install --no-audit --no-fund)
+fi
+(
+  cd "$FRONTEND_DIR"
+  nohup ./node_modules/.bin/vite --host "$DEV_BIND_HOST" --port "$PORT_FRONTEND" --strictPort </dev/null > "$LOG_DIR/frontend.log" 2>&1 &
+  echo "$!" > "$FRONTEND_PID"
+)
 
 sleep 2
 cat <<EOF

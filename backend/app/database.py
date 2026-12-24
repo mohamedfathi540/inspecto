@@ -29,8 +29,92 @@ DEFAULT_RAW_MATERIALS = [
 ]
 
 
+DEFAULT_PRODUCT_CATEGORIES = [
+    ("matt", "Mattresses", "المراتب", "Medical & orthopedic mattresses and toppers", 1),
+    ("pillows", "Pillows", "المخدات والوسائد", "Ergonomic memory foam, gel, and microfiber pillows", 2),
+    ("seats", "Seats", "المقاعد الطبية", "Seat cushions, coccyx rings, and wheelchair pads", 3),
+    ("support", "Support", "مساند الظهر والدعم", "Lumbar, leg, knee, neck, and positioning supports", 4),
+]
+
+DEFAULT_FACTORY_SECTIONS = [
+    (
+        "foam_injection",
+        "Foam Injection",
+        "حقن الفوم",
+        "Shared live with Foam Line QC batches & traceability",
+        "FlaskConical",
+        [
+            {"key": "chemical_type", "labelEn": "Chemical Type", "labelAr": "نوع المادة الكيميائية", "fieldType": "select", "unit": "", "options": ["Polyol", "Isocyanate", "Catalyst", "Surfactant", "Blowing Agent", "Cooling Gel", "Additive"], "required": False},
+            {"key": "density_kg_m3", "labelEn": "Target Density", "labelAr": "الكثافة المستهدفة", "fieldType": "number", "unit": "kg/m³", "options": [], "required": False},
+            {"key": "viscosity_cps", "labelEn": "Viscosity", "labelAr": "اللزوجة", "fieldType": "number", "unit": "cPs", "options": [], "required": False},
+            {"key": "mix_ratio_part", "labelEn": "Mix Ratio Part", "labelAr": "نسبة الخلط", "fieldType": "text", "unit": "phr", "options": [], "required": False},
+            {"key": "storage_temp_c", "labelEn": "Storage Temp", "labelAr": "درجة حرارة التخزين", "fieldType": "text", "unit": "°C", "options": [], "required": False},
+        ],
+        1,
+    ),
+    (
+        "sewing_line",
+        "Sewing Line",
+        "خط الحياكة والأقمشة",
+        "Outer/inner cover fabrics, spreading parameters, zippers & trims",
+        "Scissors",
+        [
+            {"key": "fabric_type", "labelEn": "Fabric Type", "labelAr": "نوع القماش", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "gsm", "labelEn": "GSM Weight", "labelAr": "الوزن (جرام/م²)", "fieldType": "number", "unit": "g/m²", "options": [], "required": False},
+            {"key": "roll_width_cm", "labelEn": "Roll Width", "labelAr": "عرض الرول", "fieldType": "number", "unit": "cm", "options": [], "required": False},
+            {"key": "spreading_length_m", "labelEn": "Spreading Length", "labelAr": "طول الفرشة", "fieldType": "number", "unit": "m", "options": [], "required": False},
+            {"key": "max_spreading_layers", "labelEn": "Max Spreading Layers", "labelAr": "أقصى عدد طبقات الفرش", "fieldType": "number", "unit": "layers", "options": [], "required": False},
+            {"key": "shrinkage_pct", "labelEn": "Shrinkage", "labelAr": "نسبة الانكماش", "fieldType": "number", "unit": "%", "options": [], "required": False},
+            {"key": "composition", "labelEn": "Composition", "labelAr": "التركيب النسيجي", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "color_code", "labelEn": "Color Code", "labelAr": "كود اللون", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "trim_or_zipper_spec", "labelEn": "Trim / Zipper Spec", "labelAr": "مواصفات السوستة والإكسسوار", "fieldType": "text", "unit": "", "options": [], "required": False},
+        ],
+        2,
+    ),
+    (
+        "shoes_line",
+        "Shoes Line",
+        "خط الأحذية والجلود",
+        "Medical footwear leathers, soles, linings, and components",
+        "Footprints",
+        [
+            {"key": "material_subtype", "labelEn": "Material Subtype", "labelAr": "النوع الفرعي", "fieldType": "select", "unit": "", "options": ["Upper Leather", "Lining", "Outsole", "Insole", "Adhesive", "Component"], "required": False},
+            {"key": "leather_or_sole_type", "labelEn": "Leather / Sole Type", "labelAr": "نوع الجلد أو النعل", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "thickness_mm", "labelEn": "Thickness", "labelAr": "السماكة", "fieldType": "number", "unit": "mm", "options": [], "required": False},
+            {"key": "hardness_shore_a", "labelEn": "Hardness (Shore A)", "labelAr": "الصلابة (Shore A)", "fieldType": "number", "unit": "Shore A", "options": [], "required": False},
+            {"key": "finish_texture", "labelEn": "Finish / Texture", "labelAr": "التشطيب والملمس", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "color_code", "labelEn": "Color Code", "labelAr": "كود اللون", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "size_range", "labelEn": "Size Range", "labelAr": "نطاق المقاسات", "fieldType": "text", "unit": "", "options": [], "required": False},
+        ],
+        3,
+    ),
+    (
+        "packaging_general",
+        "Packaging & General",
+        "التعبئة والخامات العامة",
+        "Master cartons, inner bags, labels, inserts, and general supplies",
+        "Package",
+        [
+            {"key": "packaging_type", "labelEn": "Packaging Type", "labelAr": "نوع التعبئة", "fieldType": "select", "unit": "", "options": ["Master Carton", "Inner Box", "Polybag", "PVC Bag", "Label / Sticker", "Insert / Manual", "Tape / Strap", "Other"], "required": False},
+            {"key": "dimensions_cm", "labelEn": "Dimensions", "labelAr": "الأبعاد", "fieldType": "text", "unit": "cm", "options": [], "required": False},
+            {"key": "unit_weight_g", "labelEn": "Unit Weight", "labelAr": "وزن الوحدة", "fieldType": "number", "unit": "g", "options": [], "required": False},
+            {"key": "print_spec", "labelEn": "Print Spec", "labelAr": "مواصفات الطباعة", "fieldType": "text", "unit": "", "options": [], "required": False},
+            {"key": "pack_qty", "labelEn": "Pack Quantity", "labelAr": "عدد القطع بالعبوة", "fieldType": "number", "unit": "pcs", "options": [], "required": False},
+        ],
+        4,
+    ),
+]
+
+
 def _resolve_db_path() -> str:
     return os.getenv("DB_PATH") or get_settings().DB_PATH
+
+
+def resolve_upload_dir() -> Path:
+    raw = os.getenv("UPLOAD_DIR") or get_settings().UPLOAD_DIR
+    p = Path(raw).resolve()
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
 
 def get_conn() -> sqlite3.Connection:
@@ -176,16 +260,131 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS ix_pieces_status ON piece_barcodes(status);
         CREATE INDEX IF NOT EXISTS ix_boxes_pack_date ON box_labels(pack_date);
         CREATE INDEX IF NOT EXISTS ix_boxes_prod_num ON box_labels(production_number);
+
+        CREATE TABLE IF NOT EXISTS product_categories (
+            slug TEXT PRIMARY KEY,
+            name_en TEXT NOT NULL,
+            name_ar TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            cover_photo TEXT,
+            sort_order INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS product_specifications (
+            model_code TEXT PRIMARY KEY REFERENCES product_models(code) ON DELETE CASCADE,
+            isocyanate_weight_g REAL,
+            polyol_weight_g REAL,
+            total_raw_weight_g REAL,
+            mixing_ratio TEXT NOT NULL DEFAULT '',
+            cooling_gel TEXT NOT NULL DEFAULT '',
+            outer_cover_components TEXT NOT NULL DEFAULT '',
+            outer_cover_details TEXT NOT NULL DEFAULT '',
+            has_inner_cover TEXT NOT NULL DEFAULT '',
+            inner_cover_specs TEXT NOT NULL DEFAULT '',
+            dimensions_cm TEXT NOT NULL DEFAULT '',
+            carton_dimensions_cm TEXT NOT NULL DEFAULT '',
+            net_weight_spec TEXT NOT NULL DEFAULT '',
+            gross_weight_spec TEXT NOT NULL DEFAULT '',
+            available_colors TEXT NOT NULL DEFAULT '',
+            compression_spec TEXT NOT NULL DEFAULT '',
+            rebound_time_spec TEXT NOT NULL DEFAULT '',
+            gs1_barcode TEXT NOT NULL DEFAULT '',
+            description_ar TEXT NOT NULL DEFAULT '',
+            description_en TEXT NOT NULL DEFAULT '',
+            intended_use_ar TEXT NOT NULL DEFAULT '',
+            intended_use_en TEXT NOT NULL DEFAULT '',
+            contraindications TEXT NOT NULL DEFAULT '',
+            warranty TEXT NOT NULL DEFAULT '',
+            device_classification TEXT NOT NULL DEFAULT '',
+            standards_compliance TEXT NOT NULL DEFAULT '',
+            primary_packaging TEXT NOT NULL DEFAULT '',
+            box_contents TEXT NOT NULL DEFAULT '',
+            washing_instructions TEXT NOT NULL DEFAULT '',
+            warning_labels TEXT NOT NULL DEFAULT '',
+            extra_notes TEXT NOT NULL DEFAULT '',
+            custom_fields_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS product_photos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
+            file_path TEXT NOT NULL,
+            caption TEXT NOT NULL DEFAULT '',
+            is_primary INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            uploaded_by TEXT NOT NULL DEFAULT '',
+            sha256 TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_product_photos_model ON product_photos(model_code);
+
+        CREATE TABLE IF NOT EXISTS factory_sections (
+            slug TEXT PRIMARY KEY,
+            name_en TEXT NOT NULL,
+            name_ar TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            icon TEXT NOT NULL DEFAULT 'Layers',
+            field_schema_json TEXT NOT NULL DEFAULT '[]',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS product_material_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
+            material_id INTEGER NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,
+            usage_stage TEXT NOT NULL DEFAULT '',
+            qty_per_unit REAL,
+            unit TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            UNIQUE(model_code, material_id, usage_stage)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_product_bom_model ON product_material_links(model_code);
         """
     )
 
     # Safe migrations for pre-existing databases
     _ensure_column(cur, "product_models", "std_box_qty", "INTEGER")
+    _ensure_column(cur, "product_models", "category_slug", "TEXT DEFAULT NULL REFERENCES product_categories(slug) ON DELETE SET NULL")
+    _ensure_column(cur, "product_models", "brand", "TEXT NOT NULL DEFAULT 'HT Medical'")
+    _ensure_column(cur, "product_models", "is_active", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "piece_barcodes", "production_number", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "piece_barcodes", "raw_materials_json", "TEXT NOT NULL DEFAULT '[]'")
     _ensure_column(cur, "production_batches", "is_archived", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(cur, "production_batches", "archived_at", "TEXT")
+    _ensure_column(cur, "raw_materials", "section_slug", "TEXT NOT NULL DEFAULT 'foam_injection'")
+    _ensure_column(cur, "raw_materials", "sub_category", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "raw_materials", "specs_json", "TEXT NOT NULL DEFAULT '{}'")
+    _ensure_column(cur, "raw_materials", "photo_path", "TEXT DEFAULT NULL")
+    _ensure_column(cur, "raw_materials", "is_active", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(cur, "raw_materials", "updated_at", "TEXT DEFAULT ''")
+    _ensure_column(cur, "product_photos", "sha256", "TEXT NOT NULL DEFAULT ''")
     cur.execute("CREATE INDEX IF NOT EXISTS ix_pieces_prod_num ON piece_barcodes(production_number)")
+    cur.execute("CREATE INDEX IF NOT EXISTS ix_raw_materials_section ON raw_materials(section_slug)")
+    conn.commit()
+
+    # Seed default 4 product categories idempotently
+    for slug, name_en, name_ar, desc, sort_order in DEFAULT_PRODUCT_CATEGORIES:
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO product_categories (slug, name_en, name_ar, description, sort_order)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (slug, name_en, name_ar, desc, sort_order),
+        )
+
+    # Seed default 4 factory material sections idempotently
+    for slug, name_en, name_ar, desc, icon, schema, sort_order in DEFAULT_FACTORY_SECTIONS:
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO factory_sections (slug, name_en, name_ar, description, icon, field_schema_json, sort_order, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            (slug, name_en, name_ar, desc, icon, json.dumps(schema), sort_order),
+        )
     conn.commit()
 
     # Seed product models if empty

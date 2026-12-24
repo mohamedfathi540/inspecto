@@ -1,0 +1,245 @@
+export type Locale = "en" | "ar";
+
+export type UserRole = "admin" | "supervisor" | "operator" | "warehouse" | "viewer";
+
+export interface AuthUser {
+  user_id: number;
+  user_uuid: string;
+  username: string;
+  full_name: string;
+  role: UserRole;
+  permissions: string[];
+  is_active: boolean;
+  last_login_at?: string | null;
+  created_at?: string;
+}
+
+export interface ProductCategoryRecord {
+  slug: string;
+  nameEn: string;
+  nameAr: string;
+  description: string;
+  coverPhoto?: string | null;
+  sortOrder: number;
+  modelsCount: number;
+}
+
+export interface ProductPhotoRecord {
+  id: number;
+  modelCode: string;
+  url: string;
+  caption: string;
+  isPrimary: boolean;
+  sortOrder: number;
+  uploadedBy: string;
+  createdAt: string;
+}
+
+export interface ProductSpecPayload {
+  isocyanateWeightG?: number | null;
+  polyolWeightG?: number | null;
+  totalRawWeightG?: number | null;
+  mixingRatio: string;
+  coolingGel: string;
+  outerCoverComponents: string;
+  outerCoverDetails: string;
+  hasInnerCover: string;
+  innerCoverSpecs: string;
+  dimensionsCm: string;
+  cartonDimensionsCm: string;
+  netWeightSpec: string;
+  grossWeightSpec: string;
+  availableColors: string;
+  compressionSpec: string;
+  reboundTimeSpec: string;
+  gs1Barcode: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  intendedUseAr: string;
+  intendedUseEn: string;
+  contraindications: string;
+  warranty: string;
+  deviceClassification: string;
+  standardsCompliance: string;
+  primaryPackaging: string;
+  boxContents: string;
+  washingInstructions: string;
+  warningLabels: string;
+  extraNotes: string;
+  customFields: Record<string, unknown>;
+  updatedAt?: string | null;
+}
+
+export interface ProductBomItem {
+  id: number;
+  modelCode: string;
+  materialId: number;
+  materialCode: string;
+  materialName: string;
+  sectionSlug: string;
+  supplier: string;
+  usageStage: string;
+  qtyPerUnit?: number | null;
+  unit: string;
+  notes: string;
+}
+
+export interface ProductBomLinkUpsert {
+  materialId: number;
+  usageStage: string;
+  qtyPerUnit?: number | null;
+  unit: string;
+  notes: string;
+}
+
+export interface ProductSummaryCard {
+  code: string;
+  categorySlug?: string | null;
+  material: string;
+  brand: string;
+  nameEn: string;
+  nameAr: string;
+  stdBoxQty?: number | null;
+  primaryPhotoUrl?: string | null;
+  hasFullSpec: boolean;
+  dimensionsCm: string;
+  netWeightSpec: string;
+}
+
+export interface ProductFullDetailResponse {
+  code: string;
+  categorySlug?: string | null;
+  material: string;
+  brand: string;
+  nameEn: string;
+  nameAr: string;
+  stdBoxQty?: number | null;
+  isActive: boolean;
+  spec: ProductSpecPayload;
+  photos: ProductPhotoRecord[];
+  materials: ProductBomItem[];
+}
+
+export interface SpecImportSummary {
+  categorySlug: string;
+  modelsCreated: number;
+  modelsUpdated: number;
+  specsUpserted: number;
+  photosImported: number;
+  warnings: string[];
+}
+
+export interface SectionFieldDef {
+  key: string;
+  labelEn: string;
+  labelAr: string;
+  fieldType: "text" | "number" | "select";
+  unit: string;
+  options: string[];
+  required: boolean;
+}
+
+export interface FactorySectionRecord {
+  slug: string;
+  nameEn: string;
+  nameAr: string;
+  description: string;
+  icon: string;
+  fieldSchema: SectionFieldDef[];
+  sortOrder: number;
+  isActive: boolean;
+  materialsCount: number;
+}
+
+export interface MaterialExtendedRecord {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  supplier: string;
+  unit: string;
+  notes: string;
+  sectionSlug: string;
+  subCategory: string;
+  specs: Record<string, unknown>;
+  photoUrl?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductionBatchRecord {
+  productionNumber: string;
+  materialCategory: string;
+  notes: string;
+  isActive: boolean;
+  isArchived: boolean;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  materials: Array<{
+    materialId: number;
+    code: string;
+    name: string;
+    category: string;
+    supplier: string;
+    unit: string;
+    lotNumber: string;
+    ratio: string;
+  }>;
+}
+
+export interface PieceRecord {
+  barcode: string;
+  modelCode: string;
+  material: string;
+  nameEn: string;
+  nameAr: string;
+  grade: "G1" | "G2" | "SC";
+  prodDate: string;
+  qcDate?: string | null;
+  qcTime?: string | null;
+  status: "PRINTED" | "SCANNED";
+  seq: number;
+  defectReason: string;
+  notes: string;
+  inspector: string;
+  productionNumber: string;
+  rawMaterials: Array<{
+    materialId: number;
+    code: string;
+    name: string;
+    lotNumber: string;
+    ratio: string;
+  }>;
+  createdAt: string;
+}
+
+export interface BoxLabelRecord {
+  boxBarcode: string;
+  modelCode: string;
+  material: string;
+  nameEn: string;
+  nameAr: string;
+  grade: "G1" | "G2" | "SC";
+  packDate: string;
+  productionNumber: string;
+  piecesQty: number;
+  notes: string;
+  packer: string;
+  seq: number;
+  createdAt: string;
+}
+
+export interface AuditLogItem {
+  log_id: number;
+  actor_user_id?: number | null;
+  actor_username: string;
+  actor_full_name: string;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  details?: Record<string, unknown> | null;
+  ip_address?: string | null;
+  created_at: string;
+}

@@ -1,7 +1,7 @@
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
-MaterialType = Literal["Foam", "Memory Foam", "Micro Fiber"]
+MaterialType = Literal["Foam", "Memory Foam", "Micro Fiber", "GEL"]
 RawMaterialCategory = Literal["Foam", "Memory Foam", "Both", "Micro Fiber"]
 BatchCategory = Literal["All", "Foam", "Memory Foam", "Micro Fiber"]
 GradeType = Literal["G1", "G2", "SC"]

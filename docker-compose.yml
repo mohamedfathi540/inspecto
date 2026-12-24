@@ -5,6 +5,8 @@ services:
     restart: unless-stopped
     environment:
       - DB_PATH=/app/data/inspecto.db
+      - UPLOAD_DIR=/app/data/uploads
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-10}
       - APP_ENV=${APP_ENV:-production}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8086}
       - JWT_SECRET=${JWT_SECRET}

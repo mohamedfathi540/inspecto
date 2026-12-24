@@ -10,6 +10,8 @@ _ROOT_ENV = Path(__file__).resolve().parent.parent.parent / ".env"
 class Settings(BaseSettings):
     APP_ENV: str = "development"
     DB_PATH: str = "/app/data/inspecto.db"
+    UPLOAD_DIR: str = "./data/uploads"
+    MAX_UPLOAD_MB: int = 10
     CORS_ORIGINS: str = (
         "http://localhost:8086,http://localhost:5186,"
         "http://127.0.0.1:8086,http://127.0.0.1:5186"

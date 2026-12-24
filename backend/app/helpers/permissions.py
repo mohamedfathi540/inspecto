@@ -32,7 +32,12 @@ class Permission(str, Enum):
     MODELS_MANAGE = "models:manage"
     MATERIALS_VIEW = "materials:view"
     MATERIALS_MANAGE = "materials:manage"
+    SECTIONS_MANAGE = "sections:manage"
     CONTROL_SHEET_VIEW = "control_sheet:view"
+
+    # Product Specifications & Photos
+    SPECS_VIEW = "specs:view"
+    SPECS_MANAGE = "specs:manage"
 
     # System & Admin
     BACKUP_MANAGE = "backup:manage"
@@ -109,8 +114,26 @@ PERMISSION_CATALOG: List[Dict[str, str]] = [
     {
         "key": Permission.MATERIALS_MANAGE.value,
         "label": "Manage Materials & Production Orders",
-        "group": "Master Data",
+        "group": "Materials Master",
         "description": "Add, edit, archive, activate, or delete raw materials and production orders.",
+    },
+    {
+        "key": Permission.SECTIONS_MANAGE.value,
+        "label": "Manage Factory Material Sections",
+        "group": "Materials Master",
+        "description": "Create or edit factory material sections and custom field schemas.",
+    },
+    {
+        "key": Permission.SPECS_VIEW.value,
+        "label": "View Product Specifications & Photos",
+        "group": "Product Specifications",
+        "description": "View Product Categories, Full Specs, and Photos.",
+    },
+    {
+        "key": Permission.SPECS_MANAGE.value,
+        "label": "Manage Product Specifications & Photos",
+        "group": "Product Specifications",
+        "description": "Create/edit product specs, upload/delete photos, import XLSM files, and edit product BOM.",
     },
     {
         "key": Permission.CONTROL_SHEET_VIEW.value,
@@ -149,6 +172,8 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.MODELS_MANAGE,
         Permission.MATERIALS_VIEW,
         Permission.MATERIALS_MANAGE,
+        Permission.SPECS_VIEW,
+        Permission.SPECS_MANAGE,
         Permission.CONTROL_SHEET_VIEW,
         Permission.BACKUP_MANAGE,
     ],
@@ -159,6 +184,7 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.REPORTS_VIEW,
         Permission.MODELS_VIEW,
         Permission.MATERIALS_VIEW,
+        Permission.SPECS_VIEW,
         Permission.CONTROL_SHEET_VIEW,
     ],
     UserRole.WAREHOUSE: [
@@ -167,6 +193,7 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.LOOKUP_VIEW,
         Permission.MODELS_VIEW,
         Permission.MATERIALS_VIEW,
+        Permission.SPECS_VIEW,
     ],
     UserRole.VIEWER: [
         Permission.LOOKUP_VIEW,
@@ -174,6 +201,7 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.REPORTS_EXPORT,
         Permission.MODELS_VIEW,
         Permission.MATERIALS_VIEW,
+        Permission.SPECS_VIEW,
         Permission.BOXES_VIEW,
     ],
 }

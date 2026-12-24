@@ -1,0 +1,110 @@
+import { apiClient } from "./client";
+import type {
+  ProductBomItem,
+  ProductBomLinkUpsert,
+  ProductCategoryRecord,
+  ProductFullDetailResponse,
+  ProductPhotoRecord,
+  ProductSpecPayload,
+  ProductSummaryCard,
+  SpecImportSummary,
+} from "@/types";
+
+export async function getCategories(): Promise<ProductCategoryRecord[]> {
+  const res = await apiClient.get<ProductCategoryRecord[]>("/v1/specs/categories");
+  return res.data;
+}
+
+export async function listSpecProducts(params?: {
+  category?: string;
+  material?: string;
+  search?: string;
+}): Promise<ProductSummaryCard[]> {
+  const res = await apiClient.get<ProductSummaryCard[]>("/v1/specs/products", { params });
+  return res.data;
+}
+
+export async function getProductFullDetail(modelCode: string): Promise<ProductFullDetailResponse> {
+  const res = await apiClient.get<ProductFullDetailResponse>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}`
+  );
+  return res.data;
+}
+
+export async function updateProductSpec(
+  modelCode: string,
+  payload: {
+    categorySlug?: string | null;
+    material: string;
+    brand: string;
+    nameEn: string;
+    nameAr: string;
+    stdBoxQty?: number | null;
+    isActive?: boolean;
+    spec: ProductSpecPayload;
+  }
+): Promise<ProductFullDetailResponse> {
+  const res = await apiClient.put<ProductFullDetailResponse>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}`,
+    payload
+  );
+  return res.data;
+}
+
+export async function uploadProductPhoto(
+  modelCode: string,
+  file: File,
+  caption = "",
+  isPrimary = false
+): Promise<ProductPhotoRecord> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("caption", caption);
+  form.append("isPrimary", String(isPrimary));
+  const res = await apiClient.post<ProductPhotoRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/photos`,
+    form
+  );
+  return res.data;
+}
+
+export async function setPrimaryPhoto(modelCode: string, photoId: number): Promise<void> {
+  await apiClient.patch(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/photos/${photoId}/primary`
+  );
+}
+
+export async function deleteProductPhoto(modelCode: string, photoId: number): Promise<void> {
+  await apiClient.delete(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/photos/${photoId}`
+  );
+}
+
+export async function importSpecXlsm(
+  categorySlug: string,
+  file: File
+): Promise<SpecImportSummary> {
+  const form = new FormData();
+  form.append("category_slug", categorySlug);
+  form.append("file", file);
+  const res = await apiClient.post<SpecImportSummary>("/v1/specs/import-xlsm", form);
+  return res.data;
+}
+
+export async function getProductBom(modelCode: string): Promise<ProductBomItem[]> {
+  const res = await apiClient.get<ProductBomItem[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/bom`
+  );
+  return res.data;
+}
+
+export async function updateProductBom(
+  modelCode: string,
+  items: ProductBomLinkUpsert[]
+): Promise<ProductBomItem[]> {
+  const res = await apiClient.put<ProductBomItem[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/bom`,
+    items
+  );
+  return res.data;
+}

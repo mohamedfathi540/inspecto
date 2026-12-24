@@ -1,0 +1,187 @@
+"""Router for Product Categories, Full Specifications, Photos, BOM, and XLSM Import."""
+
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+
+from ..controllers.auth_dependencies import get_current_user, require_permission
+from ..controllers.material_controller import MaterialController
+from ..controllers.spec_controller import SpecController
+from ..helpers.permissions import Permission
+from ..schemas.material_schemas import ProductBomItem, ProductBomLinkUpsert
+from ..schemas.spec_schemas import (
+    ProductCategoryRecord,
+    ProductCreateWithSpecRequest,
+    ProductFullDetailResponse,
+    ProductPhotoRecord,
+    ProductSummaryCard,
+    SpecImportSummary,
+)
+from ..services.spec_import_service import SpecImportService
+
+router = APIRouter(
+    prefix="/api/v1/specs",
+    tags=["Product Specifications"],
+    dependencies=[Depends(get_current_user)],
+)
+
+
+@router.get(
+    "/categories",
+    response_model=List[ProductCategoryRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_categories():
+    return SpecController().list_categories()
+
+
+@router.get(
+    "/products",
+    response_model=List[ProductSummaryCard],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_spec_products(
+    category: Optional[str] = Query(None),
+    material: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+):
+    return SpecController().list_products(category=category, material=material, search=search)
+
+
+@router.get(
+    "/products/{model_code}",
+    response_model=ProductFullDetailResponse,
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_get_product_full_detail(model_code: str):
+    return SpecController().get_product_detail(model_code)
+
+
+@router.put(
+    "/products/{model_code}",
+    response_model=ProductFullDetailResponse,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_upsert_product_spec(
+    model_code: str,
+    payload: ProductCreateWithSpecRequest,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return SpecController().upsert_product_spec(
+        model_code, payload, actor=current_user, request=request
+    )
+
+
+@router.post(
+    "/products/{model_code}/photos",
+    response_model=ProductPhotoRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+async def api_upload_product_photo(
+    model_code: str,
+    request: Request,
+    file: UploadFile = File(...),
+    caption: str = Form(""),
+    isPrimary: bool = Form(False),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return await SpecController().upload_photo(
+        model_code,
+        file,
+        caption=caption,
+        is_primary=isPrimary,
+        actor=current_user,
+        request=request,
+    )
+
+
+@router.patch(
+    "/products/{model_code}/photos/{photo_id}/primary",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_set_primary_photo(
+    model_code: str,
+    photo_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return SpecController().set_primary_photo(
+        model_code, photo_id, actor=current_user, request=request
+    )
+
+
+@router.delete(
+    "/products/{model_code}/photos/{photo_id}",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_delete_product_photo(
+    model_code: str,
+    photo_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return SpecController().delete_photo(
+        model_code, photo_id, actor=current_user, request=request
+    )
+
+
+@router.get(
+    "/products/{model_code}/bom",
+    response_model=List[ProductBomItem],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_get_product_bom(model_code: str):
+    return MaterialController().list_product_bom(model_code)
+
+
+@router.put(
+    "/products/{model_code}/bom",
+    response_model=List[ProductBomItem],
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_update_product_bom(
+    model_code: str,
+    items: List[ProductBomLinkUpsert],
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return MaterialController().replace_product_bom(
+        model_code,
+        [i.model_dump() for i in items],
+        actor=current_user,
+        request=request,
+    )
+
+
+@router.post(
+    "/import-xlsm",
+    response_model=SpecImportSummary,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+async def api_import_xlsm(
+    request: Request,
+    category_slug: str = Form(...),
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    filename = (file.filename or "").lower()
+    if not (filename.endswith(".xlsm") or filename.endswith(".xlsx")):
+        raise HTTPException(
+            status_code=400,
+            detail="Only .xlsm and .xlsx Excel workbooks are supported",
+        )
+    max_bytes = 25 * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    if not raw:
+        raise HTTPException(status_code=400, detail="Uploaded workbook is empty")
+    if len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail="Workbook exceeds 25 MB limit")
+
+    return SpecImportService().import_workbook_bytes(
+        raw_bytes=raw,
+        category_slug=category_slug,
+        actor=current_user,
+        request=request,
+        source_filename=file.filename or "",
+    )

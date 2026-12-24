@@ -10,8 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
 COPY seed/ ./seed/
+COPY scripts/ ./scripts/
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data/uploads
 
 EXPOSE 8000
 

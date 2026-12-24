@@ -1,0 +1,123 @@
+"""Pydantic v2 schemas for Product Categories, Full Specifications, and Photos."""
+
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+from .material_schemas import ProductBomItem
+from .qc_schemas import MaterialType
+
+
+class ProductCategoryRecord(BaseModel):
+    slug: str
+    nameEn: str
+    nameAr: str
+    description: str = ""
+    coverPhoto: Optional[str] = None
+    sortOrder: int = 0
+    modelsCount: int = 0
+
+
+class ProductPhotoRecord(BaseModel):
+    id: int
+    modelCode: str
+    url: str
+    caption: str = ""
+    isPrimary: bool = False
+    sortOrder: int = 0
+    uploadedBy: str = ""
+    createdAt: str
+
+
+class ProductSpecPayload(BaseModel):
+    # Foam & Formulation
+    isocyanateWeightG: Optional[float] = None
+    polyolWeightG: Optional[float] = None
+    totalRawWeightG: Optional[float] = None
+    mixingRatio: str = ""
+    coolingGel: str = ""
+
+    # Cover & Sewing
+    outerCoverComponents: str = ""
+    outerCoverDetails: str = ""
+    hasInnerCover: str = ""
+    innerCoverSpecs: str = ""
+
+    # Dimensions & QC Targets
+    dimensionsCm: str = ""
+    cartonDimensionsCm: str = ""
+    netWeightSpec: str = ""
+    grossWeightSpec: str = ""
+    availableColors: str = ""
+    compressionSpec: str = ""
+    reboundTimeSpec: str = ""
+    gs1Barcode: str = ""
+
+    # Technical & Regulatory (ISO 13485)
+    descriptionAr: str = ""
+    descriptionEn: str = ""
+    intendedUseAr: str = ""
+    intendedUseEn: str = ""
+    contraindications: str = ""
+    warranty: str = ""
+    deviceClassification: str = ""
+    standardsCompliance: str = ""
+
+    # Packaging & Care
+    primaryPackaging: str = ""
+    boxContents: str = ""
+    washingInstructions: str = ""
+    warningLabels: str = ""
+    extraNotes: str = ""
+
+    # Extensibility
+    customFields: Dict[str, Any] = Field(default_factory=dict)
+    updatedAt: Optional[str] = None
+
+
+class ProductSummaryCard(BaseModel):
+    code: str
+    categorySlug: Optional[str] = None
+    material: str
+    brand: str = "HT Medical"
+    nameEn: str
+    nameAr: str = ""
+    stdBoxQty: Optional[int] = None
+    primaryPhotoUrl: Optional[str] = None
+    hasFullSpec: bool = False
+    dimensionsCm: str = ""
+    netWeightSpec: str = ""
+
+
+class ProductFullDetailResponse(BaseModel):
+    code: str
+    categorySlug: Optional[str] = None
+    material: str
+    brand: str = "HT Medical"
+    nameEn: str
+    nameAr: str = ""
+    stdBoxQty: Optional[int] = None
+    isActive: bool = True
+    spec: ProductSpecPayload
+    photos: List[ProductPhotoRecord] = Field(default_factory=list)
+    materials: List[ProductBomItem] = Field(default_factory=list)
+
+
+class ProductCreateWithSpecRequest(BaseModel):
+    code: Optional[str] = Field(None, min_length=2, max_length=32)
+    categorySlug: Optional[str] = Field(None, max_length=64)
+    material: MaterialType = "Memory Foam"
+    brand: str = Field("HT Medical", max_length=120)
+    nameEn: str = Field(..., min_length=1, max_length=160)
+    nameAr: str = Field("", max_length=200)
+    stdBoxQty: Optional[int] = Field(None, ge=1, le=10000)
+    isActive: bool = True
+    spec: ProductSpecPayload = Field(default_factory=ProductSpecPayload)
+
+
+class SpecImportSummary(BaseModel):
+    categorySlug: str
+    modelsCreated: int = 0
+    modelsUpdated: int = 0
+    specsUpserted: int = 0
+    photosImported: int = 0
+    warnings: List[str] = Field(default_factory=list)

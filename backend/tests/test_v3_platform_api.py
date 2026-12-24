@@ -1,0 +1,307 @@
+"""Comprehensive API & Security tests for Inspecto v3.0 Multi-Module Platform."""
+
+import io
+import os
+import tempfile
+
+import openpyxl
+from openpyxl.drawing.image import Image as XLImage
+from PIL import Image
+from fastapi.testclient import TestClient
+
+
+def _make_clients(tmpdir: str):
+    os.environ["DB_PATH"] = os.path.join(tmpdir, "test_v3.db")
+    os.environ["UPLOAD_DIR"] = os.path.join(tmpdir, "uploads")
+    os.environ["APP_ENV"] = "development"
+    os.environ["JWT_SECRET"] = "test-secret-key-for-inspecto-v3-rbac-at-least-32-chars"
+    os.environ["INITIAL_ADMIN_USERNAME"] = "admin"
+    os.environ["INITIAL_ADMIN_PASSWORD"] = "AdminPass123!"
+
+    from app.controllers.auth_controller import AuthController
+    from app.database import init_db
+    from app.main import app
+    from app.routes.auth_router import limiter
+
+    limiter._storage.reset()
+    init_db()
+    AuthController().ensure_initial_admin()
+
+    admin_client = TestClient(app)
+    login = admin_client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "AdminPass123!"},
+    )
+    assert login.status_code == 200
+    admin_client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
+
+    # Create an operator user (read-only specs & materials)
+    op_res = admin_client.post(
+        "/api/v1/admin/users",
+        json={
+            "username": "op1",
+            "full_name": "Line Operator",
+            "password": "OperatorPass123!",
+            "role": "operator",
+        },
+    )
+    assert op_res.status_code == 201
+
+    op_client = TestClient(app)
+    op_login = op_client.post(
+        "/api/v1/auth/login",
+        json={"username": "op1", "password": "OperatorPass123!"},
+    )
+    assert op_login.status_code == 200
+    op_client.headers.update({"Authorization": f"Bearer {op_login.json()['access_token']}"})
+
+    return admin_client, op_client
+
+
+def _make_png_bytes(color=(30, 120, 200)) -> bytes:
+    buf = io.BytesIO()
+    img = Image.new("RGB", (64, 64), color=color)
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _make_sample_workbook_bytes() -> bytes:
+    wb = openpyxl.Workbook()
+    ws_summary = wb.active
+    ws_summary.title = "Specs"
+    ws_summary["A1"] = "Summary"
+
+    ws = wb.create_sheet(title="HT101L")
+    rows = [
+        ("اسم المنتج", "Orthopedic Memory Pillow / مخدة طبية ميموري فوم"),
+        ("كود المنتج", "HT101L"),
+        ("العلامة التجارية", "HT Medical"),
+        ("نوع الخامة", "Memory Foam"),
+        ("وزن الايزوسيانيت", 320),
+        ("وزن البوليول", 780),
+        ("اجمالي وزن الخامة", 1100),
+        ("نسبة الخلط", "100:41"),
+        ("جل تبريد", "Yes - Cool Gel Pad"),
+        ("مكونات الكسوة الخارجية", "Bamboo Knitted Fabric 280 GSM"),
+        ("الأبعاد", "60 x 40 x 12 cm"),
+        ("عدد القطع فى الكرتون", 6),
+        ("الوزن الصافي", "1100 g ± 5%"),
+        ("الوصف", "مخدة طبية لدعم الرقبة"),
+        ("Description", "Ergonomic cervical support pillow"),
+        ("تصنيف الجهاز", "Class I Medical Device"),
+        ("توافق المنتج مع المعايير", "ISO 13485:2016"),
+    ]
+    for r in rows:
+        ws.append(list(r))
+
+    img_stream = io.BytesIO(_make_png_bytes((20, 180, 140)))
+    xl_img = XLImage(img_stream)
+    ws.add_image(xl_img, "D2")
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def test_v3_specs_photos_xlsm_materials_bom_and_rbac():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        admin, op = _make_clients(tmpdir)
+
+        # 1. Categories seeded (4)
+        cats = admin.get("/api/v1/specs/categories")
+        assert cats.status_code == 200
+        slugs = [c["slug"] for c in cats.json()]
+        assert slugs == ["matt", "pillows", "seats", "support"]
+
+        # 2. Import XLSM/XLSX with embedded photo -> idempotent on 2nd run
+        wb_bytes = _make_sample_workbook_bytes()
+        imp1 = admin.post(
+            "/api/v1/specs/import-xlsm",
+            data={"category_slug": "pillows"},
+            files={"file": ("Product_FullSpec Pillows.xlsx", wb_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        )
+        assert imp1.status_code == 200
+        assert imp1.json()["specsUpserted"] == 1
+        assert imp1.json()["photosImported"] == 1
+
+        imp2 = admin.post(
+            "/api/v1/specs/import-xlsm",
+            data={"category_slug": "pillows"},
+            files={"file": ("Product_FullSpec Pillows.xlsx", wb_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        )
+        assert imp2.status_code == 200
+        assert imp2.json()["photosImported"] == 0  # Deduplicated by SHA-256!
+
+        # 3. Verify full product detail & media serving
+        det = op.get("/api/v1/specs/products/HT101L")
+        assert det.status_code == 200
+        body = det.json()
+        assert body["categorySlug"] == "pillows"
+        assert body["stdBoxQty"] == 6
+        assert body["spec"]["isocyanateWeightG"] == 320.0
+        assert body["spec"]["deviceClassification"] == "Class I Medical Device"
+        assert len(body["photos"]) == 1
+        assert body["photos"][0]["isPrimary"] is True
+
+        media_resp = admin.get(body["photos"][0]["url"])
+        assert media_resp.status_code == 200
+        assert media_resp.headers["content-type"] == "image/png"
+
+        # Path traversal attempt on media endpoint rejected
+        bad_media = admin.get("/api/v1/media/../../etc/passwd")
+        assert bad_media.status_code in (400, 404)
+
+        # 4. Upload second photo, set primary, delete original
+        up = admin.post(
+            "/api/v1/specs/products/HT101L/photos",
+            data={"caption": "Side angle", "isPrimary": "false"},
+            files={"file": ("side.png", _make_png_bytes((220, 80, 60)), "image/png")},
+        )
+        assert up.status_code == 201
+        photo2_id = up.json()["id"]
+
+        # Reject invalid MIME / fake image
+        bad_up = admin.post(
+            "/api/v1/specs/products/HT101L/photos",
+            data={"caption": "bad"},
+            files={"file": ("evil.png", b"not-an-image", "image/png")},
+        )
+        assert bad_up.status_code == 400
+
+        set_prim = admin.patch(f"/api/v1/specs/products/HT101L/photos/{photo2_id}/primary")
+        assert set_prim.status_code == 200
+
+        del_p = admin.delete(f"/api/v1/specs/products/HT101L/photos/{body['photos'][0]['id']}")
+        assert del_p.status_code == 200
+
+        # 5. Update spec via PUT
+        put_spec = admin.put(
+            "/api/v1/specs/products/HT101L",
+            json={
+                "categorySlug": "pillows",
+                "material": "Memory Foam",
+                "brand": "HT Medical",
+                "nameEn": "Orthopedic Memory Pillow Updated",
+                "nameAr": "مخدة طبية ميموري فوم",
+                "stdBoxQty": 8,
+                "spec": {
+                    "isocyanateWeightG": 325,
+                    "polyolWeightG": 780,
+                    "dimensionsCm": "60 x 40 x 12 cm",
+                    "warranty": "2 Years",
+                },
+            },
+        )
+        assert put_spec.status_code == 200
+        assert put_spec.json()["stdBoxQty"] == 8
+        assert put_spec.json()["spec"]["warranty"] == "2 Years"
+
+        # 6. 4-Section Factory Materials Master & Shared Foam Injection
+        secs = admin.get("/api/v1/factory-sections")
+        assert secs.status_code == 200
+        assert [s["slug"] for s in secs.json()] == [
+            "foam_injection",
+            "sewing_line",
+            "shoes_line",
+            "packaging_general",
+        ]
+
+        # Add Sewing fabric material
+        fab = admin.post(
+            "/api/materials",
+            json={
+                "code": "FAB-BAMBOO-280",
+                "name": "Bamboo Knitted Fabric",
+                "sectionSlug": "sewing_line",
+                "subCategory": "Outer Cover",
+                "supplier": "Nile Textiles",
+                "unit": "m",
+                "specs": {
+                    "fabric_type": "Bamboo Knit",
+                    "gsm": 280,
+                    "roll_width_cm": 210,
+                    "spreading_length_m": 6.5,
+                    "custom_finish": "Anti-bacterial",
+                },
+            },
+        )
+        assert fab.status_code == 201
+        fab_id = fab.json()["id"]
+        assert fab.json()["specs"]["gsm"] == 280
+
+        # Add Shoes leather material
+        shoe_mat = admin.post(
+            "/api/materials",
+            json={
+                "code": "SHOE-PU-SOLE",
+                "name": "Medical PU Outsole Compound",
+                "sectionSlug": "shoes_line",
+                "subCategory": "Outsole",
+                "supplier": "MedSole Co",
+                "unit": "kg",
+                "specs": {"thickness_mm": 14, "hardness_shore_a": 55},
+            },
+        )
+        assert shoe_mat.status_code == 201
+
+        # Filter materials by section
+        sewing_list = admin.get("/api/materials?section=sewing_line")
+        assert sewing_list.status_code == 200
+        assert len(sewing_list.json()) == 1
+        assert sewing_list.json()[0]["code"] == "FAB-BAMBOO-280"
+
+        # 7. Link material to Product BOM
+        bom_put = admin.put(
+            "/api/v1/specs/products/HT101L/bom",
+            json=[
+                {
+                    "materialId": fab_id,
+                    "usageStage": "sewing_line",
+                    "qtyPerUnit": 0.65,
+                    "unit": "m",
+                    "notes": "Outer removable zippered cover",
+                }
+            ],
+        )
+        assert bom_put.status_code == 200
+        assert len(bom_put.json()) == 1
+        assert bom_put.json()[0]["materialCode"] == "FAB-BAMBOO-280"
+
+        # 8. Deleting a Foam material referenced by a production batch returns 409 Conflict
+        foam_mats = admin.get("/api/materials?section=foam_injection").json()
+        first_foam_id = foam_mats[0]["id"]
+        batch_res = admin.post(
+            "/api/batches",
+            json={
+                "productionNumber": "PO-V3-001",
+                "materialCategory": "Foam",
+                "isActive": True,
+                "materials": [{"materialId": first_foam_id, "lotNumber": "LOT-1", "ratio": "100"}],
+            },
+        )
+        assert batch_res.status_code == 201
+        del_conflict = admin.delete(f"/api/materials/{first_foam_id}")
+        assert del_conflict.status_code == 409
+
+        # 9. RBAC: operator cannot mutate specs, upload photos, import xlsm, or create materials
+        assert op.put("/api/v1/specs/products/HT101L", json={"nameEn": "Hack"}).status_code == 403
+        assert op.post(
+            "/api/v1/specs/products/HT101L/photos",
+            files={"file": ("x.png", _make_png_bytes(), "image/png")},
+        ).status_code == 403
+        assert op.post("/api/materials", json={"code": "NOPE", "name": "Nope"}).status_code == 403
+        assert op.put("/api/v1/specs/products/HT101L/bom", json=[]).status_code == 403
+
+        # 10. Audit logs recorded all new v3 actions
+        logs = admin.get("/api/v1/admin/audit-logs?limit=50")
+        assert logs.status_code == 200
+        actions = {item["action"] for item in logs.json()["items"]}
+        for expected in (
+            "spec.imported",
+            "spec.updated",
+            "photo.uploaded",
+            "photo.deleted",
+            "material.created",
+            "bom.updated",
+        ):
+            assert expected in actions, f"Missing audit action: {expected}"

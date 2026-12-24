@@ -1,12 +1,15 @@
+import mimetypes
+import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from .config import get_settings
 from .controllers.auth_controller import AuthController
-from .database import init_db, list_models
+from .database import init_db, list_models, resolve_upload_dir
 from .routes.admin_audit_logs_router import router as admin_audit_logs_router
 from .routes.admin_users_router import router as admin_users_router
 from .routes.auth_router import limiter, router as auth_router
@@ -15,6 +18,7 @@ from .routes.materials_router import router as materials_router
 from .routes.models_router import router as models_router
 from .routes.pieces_router import router as pieces_router
 from .routes.reports_router import router as reports_router
+from .routes.specs_router import router as specs_router
 
 settings = get_settings()
 
@@ -26,7 +30,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Inspecto QC API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Inspecto Platform API", version="3.0.0", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -58,6 +62,30 @@ def health():
     }
 
 
+@app.get("/api/v1/media/{file_path:path}")
+def serve_uploaded_media(file_path: str):
+    """Safely serve uploaded product/material images with strict path-traversal containment."""
+    upload_root = resolve_upload_dir()
+    normalized = (file_path or "").replace("\\", "/").lstrip("/")
+    if not normalized or ".." in normalized.split("/"):
+        raise HTTPException(status_code=400, detail="Invalid media path")
+    candidate = (upload_root / normalized).resolve()
+    root_str = str(upload_root) + os.sep
+    if not str(candidate).startswith(root_str) or not candidate.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    media_type, _ = mimetypes.guess_type(str(candidate))
+    if media_type not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(status_code=403, detail="Unsupported media type")
+    return FileResponse(
+        path=str(candidate),
+        media_type=media_type,
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 # 1. Public Auth Routes (/me and /change-password enforce get_current_user)
 app.include_router(auth_router)
 
@@ -66,6 +94,7 @@ app.include_router(admin_users_router)
 app.include_router(admin_audit_logs_router)
 
 # 3. Protected Feature Routers (enforce get_current_user + granular permissions)
+app.include_router(specs_router)
 app.include_router(models_router)
 app.include_router(materials_router)
 app.include_router(boxes_router)

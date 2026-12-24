@@ -33,3 +33,12 @@ class AuditAction(str, Enum):
     BOX_DELETED = "box.deleted"
     REPORT_EXPORTED = "report.exported"
     SETTINGS_UPDATED = "settings.updated"
+
+    # Product Specifications, Photos & Multi-Section Materials
+    SPEC_UPDATED = "spec.updated"
+    SPEC_IMPORTED = "spec.imported"
+    PHOTO_UPLOADED = "photo.uploaded"
+    PHOTO_DELETED = "photo.deleted"
+    SECTION_CREATED = "section.created"
+    SECTION_UPDATED = "section.updated"
+    BOM_UPDATED = "bom.updated"

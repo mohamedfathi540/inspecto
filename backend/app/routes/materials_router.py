@@ -1,31 +1,33 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ..controllers.auth_dependencies import get_current_user, require_permission
+from ..controllers.material_controller import MaterialController
 from ..helpers.permissions import Permission
 
 from ..database import (
-    create_raw_material,
     delete_production_batch,
-    delete_raw_material,
     get_active_production_batch,
     get_production_batch,
     get_production_batch_details,
     list_production_batches,
-    list_raw_materials,
     set_active_production_batch,
     set_batch_archived,
-    update_raw_material,
     upsert_production_batch,
+)
+from ..schemas.material_schemas import (
+    FactorySectionCreate,
+    FactorySectionRecord,
+    FactorySectionUpdate,
+    MaterialExtendedCreate,
+    MaterialExtendedRecord,
+    MaterialExtendedUpdate,
 )
 from ..schemas.qc_schemas import (
     ProductionBatchCreate,
     ProductionBatchDetailResponse,
     ProductionBatchRecord,
     ProductionBatchUpdate,
-    RawMaterialCreate,
-    RawMaterialRecord,
-    RawMaterialUpdate,
 )
 
 router = APIRouter(
@@ -35,63 +37,98 @@ router = APIRouter(
 )
 
 
-# -------------------- Raw Materials CRUD --------------------
-@router.get("/materials", response_model=List[RawMaterialRecord])
-def api_list_materials():
-    return list_raw_materials()
+# -------------------- Factory Sections (4-Section Master) --------------------
+@router.get(
+    "/v1/factory-sections",
+    response_model=List[FactorySectionRecord],
+    dependencies=[Depends(require_permission(Permission.MATERIALS_VIEW))],
+)
+def api_list_factory_sections():
+    return MaterialController().list_sections()
+
+
+@router.post(
+    "/v1/factory-sections",
+    response_model=FactorySectionRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.SECTIONS_MANAGE))],
+)
+def api_create_factory_section(
+    payload: FactorySectionCreate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return MaterialController().create_section(payload, actor=current_user, request=request)
+
+
+@router.put(
+    "/v1/factory-sections/{slug}",
+    response_model=FactorySectionRecord,
+    dependencies=[Depends(require_permission(Permission.SECTIONS_MANAGE))],
+)
+def api_update_factory_section(
+    slug: str,
+    payload: FactorySectionUpdate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return MaterialController().update_section(slug, payload, actor=current_user, request=request)
+
+
+# -------------------- Raw Materials CRUD (Shared with Foam Line) --------------------
+@router.get("/materials", response_model=List[MaterialExtendedRecord])
+def api_list_materials(
+    section: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    includeInactive: bool = Query(False),
+):
+    return MaterialController().list_materials(
+        section=section,
+        search=search,
+        include_inactive=includeInactive,
+    )
 
 
 @router.post(
     "/materials",
-    response_model=RawMaterialRecord,
+    response_model=MaterialExtendedRecord,
     status_code=201,
     dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
 )
-def api_create_material(payload: RawMaterialCreate):
-    try:
-        return create_raw_material(
-            code=payload.code,
-            name=payload.name,
-            category=payload.category,
-            supplier=payload.supplier,
-            unit=payload.unit,
-            notes=payload.notes,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+def api_create_material(
+    payload: MaterialExtendedCreate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return MaterialController().create_material(payload, actor=current_user, request=request)
 
 
 @router.put(
     "/materials/{material_id}",
-    response_model=RawMaterialRecord,
+    response_model=MaterialExtendedRecord,
     dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
 )
-def api_update_material(material_id: int, payload: RawMaterialUpdate):
-    try:
-        updated = update_raw_material(
-            material_id=material_id,
-            code=payload.code,
-            name=payload.name,
-            category=payload.category,
-            supplier=payload.supplier,
-            unit=payload.unit,
-            notes=payload.notes,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    if not updated:
-        raise HTTPException(status_code=404, detail=f"Raw material {material_id} not found")
-    return updated
+def api_update_material(
+    material_id: int,
+    payload: MaterialExtendedUpdate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return MaterialController().update_material(
+        material_id, payload, actor=current_user, request=request
+    )
 
 
 @router.delete(
     "/materials/{material_id}",
     dependencies=[Depends(require_permission(Permission.MATERIALS_MANAGE))],
 )
-def api_delete_material(material_id: int):
-    if not delete_raw_material(material_id):
-        raise HTTPException(status_code=404, detail=f"Raw material {material_id} not found")
-    return {"deleted": material_id}
+def api_delete_material(
+    material_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return MaterialController().delete_material(material_id, actor=current_user, request=request)
 
 
 # -------------------- Production Batches CRUD --------------------
