@@ -64,7 +64,41 @@ export function FoamWorkstationPage() {
   const [cmdInput, setCmdInput] = useState("");
   const [feedback, setFeedback] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
   const [printQueue, setPrintQueue] = useState<PieceRecord[]>([]);
+  const [singlePrintPiece, setSinglePrintPiece] = useState<PieceRecord | null>(null);
+  const [autoPrint, setAutoPrint] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("inspecto-auto-print");
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
   const [editingDefect, setEditingDefect] = useState<{ barcode: string; reason: string } | null>(null);
+
+  function toggleAutoPrint() {
+    const next = !autoPrint;
+    setAutoPrint(next);
+    try {
+      localStorage.setItem("inspecto-auto-print", String(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function triggerSingleLabelPrint(piece: PieceRecord) {
+    setSinglePrintPiece(piece);
+    const cleanup = () => {
+      setSinglePrintPiece(null);
+      window.removeEventListener("afterprint", cleanup);
+      setTimeout(() => cmdInputRef.current?.focus(), 50);
+    };
+    window.addEventListener("afterprint", cleanup);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+      }, 60);
+    });
+  }
 
   const cmdInputRef = useRef<HTMLInputElement>(null);
 
@@ -143,6 +177,9 @@ export function FoamWorkstationPage() {
         setFeedback({ kind: "ok", text: res.message });
         if (res.piece) {
           setPrintQueue((prev) => [res.piece!, ...prev].slice(0, 24));
+          if (autoPrint) {
+            triggerSingleLabelPrint(res.piece);
+          }
         }
       }
       qc.invalidateQueries({ queryKey: ["foam", "pieces"] });
@@ -275,7 +312,20 @@ export function FoamWorkstationPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleAutoPrint}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition ${
+                    autoPrint
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-slate-200 bg-slate-50 text-slate-600"
+                  }`}
+                  title="Automatically trigger print for each scanned 1-Scan command"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{autoPrint ? "Auto-Print: ON" : "Auto-Print: OFF"}</span>
+                </button>
                 <input
                   type="date"
                   value={prodDate}
@@ -442,9 +492,27 @@ export function FoamWorkstationPage() {
         </div>
       )}
 
+      {/* Dedicated Single-Label Auto-Print Target (only rendered during auto-print) */}
+      {singlePrintPiece && (
+        <div className="hidden print-only">
+          <div className="border border-slate-900 rounded-lg p-3 bg-white text-center space-y-1 max-w-[320px] mx-auto">
+            <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
+              <span>{singlePrintPiece.modelCode}</span>
+              <span>{singlePrintPiece.grade}</span>
+            </div>
+            <div className="text-[11px] text-slate-700 truncate">{singlePrintPiece.nameEn}</div>
+            <Code128Barcode value={singlePrintPiece.barcode} height={44} />
+            <div className="text-[10px] text-slate-600">
+              {singlePrintPiece.prodDate}
+              {singlePrintPiece.productionNumber ? ` • ${singlePrintPiece.productionNumber}` : ""}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Printable Label Queue */}
       {printQueue.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+        <div className={`bg-white rounded-2xl border border-slate-200 p-4 space-y-3 ${singlePrintPiece ? "no-print" : ""}`}>
           <div className="flex items-center justify-between no-print">
             <span className="font-bold text-sm text-slate-900">
               Label Print Queue ({printQueue.length})
