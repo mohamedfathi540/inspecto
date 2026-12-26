@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   deleteProductBrochure,
+  downloadBrochureFile,
   getProductBrochures,
   restoreProductBrochure,
   uploadProductBrochure,
@@ -67,12 +68,19 @@ export function ProductBrochuresTab({ modelCode }: Props) {
   });
   const [dragBrand, setDragBrand] = useState<BrochureBrand | null>(null);
   const [uploadingBrand, setUploadingBrand] = useState<BrochureBrand | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<
+    Record<BrochureBrand, { loaded: number; total: number; percent: number } | null>
+  >({ HT: null, MAX: null });
+  const [downloadProgress, setDownloadProgress] = useState<
+    Record<BrochureBrand, { label: string; loaded: number; total: number; percent: number } | null>
+  >({ HT: null, MAX: null });
   const [errorMsg, setErrorMsg] = useState("");
   const [historyOpen, setHistoryOpen] = useState<Record<BrochureBrand, boolean>>({
     HT: false,
     MAX: false,
   });
   const [viewerBrochure, setViewerBrochure] = useState<ProductBrochureRecord | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ProductBrochureRecord | null>(null);
 
   const { data: brochures = [], isLoading } = useQuery({
     queryKey: ["specs", "brochures", modelCode],
@@ -105,19 +113,53 @@ export function ProductBrochuresTab({ modelCode }: Props) {
   const uploadMut = useMutation({
     mutationFn: async ({ brand, file }: { brand: BrochureBrand; file: File }) => {
       setUploadingBrand(brand);
+      setUploadProgress((prev) => ({
+        ...prev,
+        [brand]: { loaded: 0, total: file.size, percent: 0 },
+      }));
       setErrorMsg("");
-      return uploadProductBrochure(modelCode, brand, file, notesByBrand[brand] || "");
+      return uploadProductBrochure(modelCode, brand, file, notesByBrand[brand] || "", (info) => {
+        setUploadProgress((prev) => ({ ...prev, [brand]: info }));
+      });
     },
     onSuccess: (_, vars) => {
       setNotesByBrand((prev) => ({ ...prev, [vars.brand]: "" }));
       setUploadingBrand(null);
+      setUploadProgress((prev) => ({ ...prev, [vars.brand]: null }));
       invalidate();
     },
-    onError: (err) => {
+    onError: (err, vars) => {
       setUploadingBrand(null);
+      setUploadProgress((prev) => ({ ...prev, [vars.brand]: null }));
       setErrorMsg(err instanceof Error ? err.message : "Brochure upload failed");
     },
   });
+
+  async function handleDownload(
+    brand: BrochureBrand,
+    url: string,
+    filename: string,
+    expectedSize: number,
+    label: string
+  ) {
+    setErrorMsg("");
+    setDownloadProgress((prev) => ({
+      ...prev,
+      [brand]: { label, loaded: 0, total: expectedSize, percent: 0 },
+    }));
+    try {
+      await downloadBrochureFile(url, filename, expectedSize, (info) => {
+        setDownloadProgress((prev) => ({
+          ...prev,
+          [brand]: { label, ...info },
+        }));
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setDownloadProgress((prev) => ({ ...prev, [brand]: null }));
+    }
+  }
 
   const restoreMut = useMutation({
     mutationFn: (id: number) => restoreProductBrochure(modelCode, id),
@@ -282,27 +324,79 @@ export function ProductBrochuresTab({ modelCode }: Props) {
                               <Eye className="w-3.5 h-3.5" />
                               <span>{isAr ? "عرض سريع" : "Quick View"}</span>
                             </button>
-                            <a
-                              href={`${current.viewPdfUrl}?download=${encodeURIComponent(
-                                `${modelCode}_${brand}_v${current.version}_screen.pdf`
-                              )}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 transition"
+                            <button
+                              type="button"
+                              disabled={Boolean(downloadProgress[brand])}
+                              onClick={() =>
+                                handleDownload(
+                                  brand,
+                                  current.viewPdfUrl,
+                                  `${modelCode}_${brand}_v${current.version}_screen.pdf`,
+                                  current.viewSizeBytes,
+                                  isAr ? "نسخة العرض" : "Screen PDF"
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>{isAr ? "نسخة العرض" : "Screen PDF"}</span>
-                            </a>
+                            </button>
                             {current.originalPdfUrl && (
-                              <a
-                                href={`${current.originalPdfUrl}?download=${encodeURIComponent(
-                                  `${modelCode}_${brand}_v${current.version}_print.pdf`
-                                )}`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-[11px] font-bold text-amber-700 hover:opacity-90 transition"
+                              <button
+                                type="button"
+                                disabled={Boolean(downloadProgress[brand])}
+                                onClick={() =>
+                                  handleDownload(
+                                    brand,
+                                    current.originalPdfUrl!,
+                                    `${modelCode}_${brand}_v${current.version}_print.pdf`,
+                                    current.originalSizeBytes,
+                                    isAr ? "ملف الطباعة الأصلي" : "Print Original"
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-[11px] font-bold text-amber-700 hover:opacity-90 disabled:opacity-50 transition"
                               >
                                 <Download className="w-3.5 h-3.5" />
                                 <span>{isAr ? "ملف الطباعة الأصلي" : "Print Original"}</span>
-                              </a>
+                              </button>
                             )}
+                            <Can permission="specs:manage">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDelete(current)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition no-print"
+                                title={isAr ? "حذف البروشور" : "Delete Brochure"}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{isAr ? "حذف" : "Delete"}</span>
+                              </button>
+                            </Can>
                           </div>
+
+                          {/* Real-Time Download Progress Bar */}
+                          {downloadProgress[brand] && (
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700">
+                                <span className="truncate">
+                                  {isAr ? "جارٍ التنزيل:" : "Downloading"} {downloadProgress[brand]!.label}
+                                </span>
+                                <span className="shrink-0 text-emerald-600">
+                                  {downloadProgress[brand]!.percent}% (
+                                  {formatBytes(downloadProgress[brand]!.loaded)}
+                                  {downloadProgress[brand]!.total > 0
+                                    ? ` / ${formatBytes(downloadProgress[brand]!.total)}`
+                                    : ""}
+                                  )
+                                </span>
+                              </div>
+                              <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className="h-full bg-emerald-500 transition-all duration-150"
+                                  style={{ width: `${Math.max(4, downloadProgress[brand]!.percent)}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -397,6 +491,37 @@ export function ProductBrochuresTab({ modelCode }: Props) {
                   {/* Upload / Update New Version Bar */}
                   <Can permission="specs:manage">
                     <div className="pt-3 border-t border-slate-200 space-y-2 no-print">
+                      {uploadProgress[brand] && (
+                        <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-700">
+                            <span>
+                              {uploadProgress[brand]!.percent >= 100
+                                ? isAr
+                                  ? "اكتمل الرفع — جارٍ ضغط PDF وإنشاء المعاينة على السيرفر..."
+                                  : "Uploaded — compressing PDF & generating preview..."
+                                : isAr
+                                ? "جارٍ رفع الملف..."
+                                : "Uploading PDF..."}
+                            </span>
+                            <span className="shrink-0">
+                              {uploadProgress[brand]!.percent}% (
+                              {formatBytes(uploadProgress[brand]!.loaded)} /{" "}
+                              {formatBytes(uploadProgress[brand]!.total)})
+                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-150 ${
+                                uploadProgress[brand]!.percent >= 100
+                                  ? "bg-emerald-500 animate-pulse"
+                                  : "bg-indigo-600"
+                              }`}
+                              style={{ width: `${Math.max(4, uploadProgress[brand]!.percent)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
                       <input
                         dir="auto"
                         value={notesByBrand[brand]}
@@ -414,9 +539,11 @@ export function ProductBrochuresTab({ modelCode }: Props) {
                         <Upload className="w-3.5 h-3.5" />
                         <span>
                           {isUploading
-                            ? isAr
-                              ? "جارٍ الرفع والضغط..."
-                              : "Uploading & compressing..."
+                            ? uploadProgress[brand] && uploadProgress[brand]!.percent < 100
+                              ? `${isAr ? "جارٍ الرفع" : "Uploading"} ${uploadProgress[brand]!.percent}%...`
+                              : isAr
+                              ? "جارٍ الضغط والمعالجة..."
+                              : "Compressing PDF..."
                             : current
                             ? isAr
                               ? `رفع إصدار جديد (v${current.version + 1}) — PDF`
@@ -442,6 +569,51 @@ export function ProductBrochuresTab({ modelCode }: Props) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Delete Brochure Confirmation Modal */}
+      {confirmDelete && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 no-print"
+          onClick={() => setConfirmDelete(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-extrabold text-sm text-slate-900">
+              {isAr
+                ? `تأكيد حذف بروشور ${confirmDelete.brand} (v${confirmDelete.version})`
+                : `Delete ${confirmDelete.brand} Brochure (v${confirmDelete.version})?`}
+            </h3>
+            <p className="text-xs text-slate-600">
+              {isAr
+                ? "سيتم حذف ملفات هذا الإصدار نهائياً. إذا كان هناك إصدار أقدم فسيصبح هو الإصدار الحالي تلقائياً."
+                : "This permanently removes this version's files. If an older version exists, it will automatically become active."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              >
+                {isAr ? "إلغاء" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                disabled={deleteMut.isPending}
+                onClick={() => {
+                  const id = confirmDelete.id;
+                  setConfirmDelete(null);
+                  deleteMut.mutate(id);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {isAr ? "حذف نهائياً" : "Delete"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

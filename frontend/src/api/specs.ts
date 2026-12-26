@@ -227,7 +227,8 @@ export async function uploadProductBrochure(
   modelCode: string,
   brand: BrochureBrand,
   file: File,
-  changeNotes = ""
+  changeNotes = "",
+  onProgress?: (info: { loaded: number; total: number; percent: number }) => void
 ): Promise<ProductBrochureRecord> {
   const form = new FormData();
   form.append("brand", brand);
@@ -236,9 +237,44 @@ export async function uploadProductBrochure(
   const res = await apiClient.post<ProductBrochureRecord>(
     `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures`,
     form,
-    { timeout: 300_000 }
+    {
+      timeout: 300_000,
+      onUploadProgress: (evt) => {
+        const total = evt.total || file.size || 0;
+        const loaded = Math.min(evt.loaded || 0, total || evt.loaded || 0);
+        const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+        onProgress?.({ loaded, total, percent });
+      },
+    }
   );
   return res.data;
+}
+
+export async function downloadBrochureFile(
+  url: string,
+  downloadFilename: string,
+  expectedSizeBytes: number,
+  onProgress?: (info: { loaded: number; total: number; percent: number }) => void
+): Promise<void> {
+  const res = await apiClient.get<Blob>(url, {
+    baseURL: "",
+    responseType: "blob",
+    timeout: 300_000,
+    onDownloadProgress: (evt) => {
+      const total = evt.total || expectedSizeBytes || 0;
+      const loaded = evt.loaded || 0;
+      const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+      onProgress?.({ loaded, total, percent });
+    },
+  });
+  const blobUrl = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = downloadFilename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 export async function restoreProductBrochure(
