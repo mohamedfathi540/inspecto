@@ -1,6 +1,6 @@
 """Pydantic v2 schemas for Product Categories, Full Specifications, and Photos."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from .material_schemas import ProductBomItem
@@ -116,6 +116,47 @@ class ProductCreateWithSpecRequest(BaseModel):
     stdBoxQty: Optional[int] = Field(None, ge=1, le=10000)
     isActive: bool = True
     spec: ProductSpecPayload = Field(default_factory=ProductSpecPayload)
+
+
+FlowchartNodeType = Literal["start", "process", "qc_check", "decision", "end"]
+
+
+class FlowchartStepRecord(BaseModel):
+    id: int
+    modelCode: str
+    partSlug: str
+    stepOrder: int
+    title: str
+    description: str = ""
+    nodeType: FlowchartNodeType = "process"
+    qcCriteria: str = ""
+    photoUrl: Optional[str] = None
+    createdBy: str = ""
+    createdAt: str
+    updatedAt: str
+
+
+class FlowchartStepCreate(BaseModel):
+    partSlug: str = Field(..., min_length=2, max_length=64, pattern=r"^[a-z0-9_-]+$")
+    title: str = Field(..., min_length=1, max_length=180)
+    description: str = Field("", max_length=2000)
+    nodeType: FlowchartNodeType = "process"
+    qcCriteria: str = Field("", max_length=600)
+    stepOrder: Optional[int] = Field(None, ge=1, le=500)
+
+
+class FlowchartStepUpdate(BaseModel):
+    partSlug: Optional[str] = Field(None, min_length=2, max_length=64, pattern=r"^[a-z0-9_-]+$")
+    title: str = Field(..., min_length=1, max_length=180)
+    description: str = Field("", max_length=2000)
+    nodeType: FlowchartNodeType = "process"
+    qcCriteria: str = Field("", max_length=600)
+    stepOrder: Optional[int] = Field(None, ge=1, le=500)
+
+
+class FlowchartReorderRequest(BaseModel):
+    partSlug: str = Field(..., min_length=2, max_length=64, pattern=r"^[a-z0-9_-]+$")
+    stepIds: List[int] = Field(..., min_length=1)
 
 
 class SpecImportSummary(BaseModel):

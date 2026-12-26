@@ -133,6 +133,32 @@ export interface SpecImportSummary {
   warnings: string[];
 }
 
+export type FlowchartNodeType = "start" | "process" | "qc_check" | "decision" | "end";
+
+export interface FlowchartStepRecord {
+  id: number;
+  modelCode: string;
+  partSlug: string;
+  stepOrder: number;
+  title: string;
+  description: string;
+  nodeType: FlowchartNodeType;
+  qcCriteria: string;
+  photoUrl?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FlowchartStepPayload {
+  partSlug: string;
+  title: string;
+  description: string;
+  nodeType: FlowchartNodeType;
+  qcCriteria: string;
+  stepOrder?: number;
+}
+
 export interface SectionFieldDef {
   key: string;
   labelEn: string;

@@ -344,6 +344,23 @@ def init_db() -> None:
         );
 
         CREATE INDEX IF NOT EXISTS ix_product_bom_model ON product_material_links(model_code);
+
+        CREATE TABLE IF NOT EXISTS product_flowchart_steps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
+            part_slug TEXT NOT NULL,
+            step_order INTEGER NOT NULL DEFAULT 1,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            node_type TEXT NOT NULL DEFAULT 'process',
+            qc_criteria TEXT NOT NULL DEFAULT '',
+            photo_path TEXT,
+            created_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_flowchart_model_part ON product_flowchart_steps(model_code, part_slug, step_order);
         """
     )
 

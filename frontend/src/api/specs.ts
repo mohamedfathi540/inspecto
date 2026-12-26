@@ -1,5 +1,7 @@
 import { apiClient } from "./client";
 import type {
+  FlowchartStepPayload,
+  FlowchartStepRecord,
   ProductBomItem,
   ProductBomLinkUpsert,
   ProductCategoryRecord,
@@ -105,6 +107,83 @@ export async function updateProductBom(
   const res = await apiClient.put<ProductBomItem[]>(
     `/v1/specs/products/${encodeURIComponent(modelCode)}/bom`,
     items
+  );
+  return res.data;
+}
+
+// -------------------- Product Part Process Flowcharts --------------------
+export async function getProductFlowchart(
+  modelCode: string,
+  partSlug?: string
+): Promise<FlowchartStepRecord[]> {
+  const res = await apiClient.get<FlowchartStepRecord[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart`,
+    { params: partSlug ? { part: partSlug } : undefined }
+  );
+  return res.data;
+}
+
+export async function createFlowchartStep(
+  modelCode: string,
+  payload: FlowchartStepPayload
+): Promise<FlowchartStepRecord> {
+  const res = await apiClient.post<FlowchartStepRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/steps`,
+    payload
+  );
+  return res.data;
+}
+
+export async function updateFlowchartStep(
+  modelCode: string,
+  stepId: number,
+  payload: FlowchartStepPayload
+): Promise<FlowchartStepRecord> {
+  const res = await apiClient.put<FlowchartStepRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/steps/${stepId}`,
+    payload
+  );
+  return res.data;
+}
+
+export async function deleteFlowchartStep(modelCode: string, stepId: number): Promise<void> {
+  await apiClient.delete(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/steps/${stepId}`
+  );
+}
+
+export async function uploadFlowchartStepPhoto(
+  modelCode: string,
+  stepId: number,
+  file: File
+): Promise<FlowchartStepRecord> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await apiClient.post<FlowchartStepRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/steps/${stepId}/photo`,
+    form
+  );
+  return res.data;
+}
+
+export async function deleteFlowchartStepPhoto(
+  modelCode: string,
+  stepId: number
+): Promise<FlowchartStepRecord> {
+  const res = await apiClient.delete<FlowchartStepRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/steps/${stepId}/photo`
+  );
+  return res.data;
+}
+
+export async function reorderFlowchartSteps(
+  modelCode: string,
+  partSlug: string,
+  stepIds: number[]
+): Promise<FlowchartStepRecord[]> {
+  const res = await apiClient.put<FlowchartStepRecord[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/reorder`,
+    { partSlug, stepIds }
   );
   return res.data;
 }

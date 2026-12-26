@@ -4,11 +4,16 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 
 from ..controllers.auth_dependencies import get_current_user, require_permission
+from ..controllers.flowchart_controller import FlowchartController
 from ..controllers.material_controller import MaterialController
 from ..controllers.spec_controller import SpecController
 from ..helpers.permissions import Permission
 from ..schemas.material_schemas import ProductBomItem, ProductBomLinkUpsert
 from ..schemas.spec_schemas import (
+    FlowchartReorderRequest,
+    FlowchartStepCreate,
+    FlowchartStepRecord,
+    FlowchartStepUpdate,
     ProductCategoryRecord,
     ProductCreateWithSpecRequest,
     ProductFullDetailResponse,
@@ -184,4 +189,115 @@ async def api_import_xlsm(
         actor=current_user,
         request=request,
         source_filename=file.filename or "",
+    )
+
+
+# -------------------- Product Part Process Flowcharts --------------------
+@router.get(
+    "/products/{model_code}/flowchart",
+    response_model=List[FlowchartStepRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_product_flowchart(
+    model_code: str,
+    part: Optional[str] = Query(None),
+):
+    return FlowchartController().list_steps(model_code, part_slug=part)
+
+
+@router.post(
+    "/products/{model_code}/flowchart/steps",
+    response_model=FlowchartStepRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_create_flowchart_step(
+    model_code: str,
+    payload: FlowchartStepCreate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().create_step(
+        model_code, payload, actor=current_user, request=request
+    )
+
+
+@router.put(
+    "/products/{model_code}/flowchart/steps/{step_id}",
+    response_model=FlowchartStepRecord,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_update_flowchart_step(
+    model_code: str,
+    step_id: int,
+    payload: FlowchartStepUpdate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().update_step(
+        model_code, step_id, payload, actor=current_user, request=request
+    )
+
+
+@router.delete(
+    "/products/{model_code}/flowchart/steps/{step_id}",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_delete_flowchart_step(
+    model_code: str,
+    step_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().delete_step(
+        model_code, step_id, actor=current_user, request=request
+    )
+
+
+@router.post(
+    "/products/{model_code}/flowchart/steps/{step_id}/photo",
+    response_model=FlowchartStepRecord,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+async def api_upload_flowchart_step_photo(
+    model_code: str,
+    step_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return await FlowchartController().upload_step_photo(
+        model_code, step_id, file, actor=current_user, request=request
+    )
+
+
+@router.delete(
+    "/products/{model_code}/flowchart/steps/{step_id}/photo",
+    response_model=FlowchartStepRecord,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_delete_flowchart_step_photo(
+    model_code: str,
+    step_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().delete_step_photo(
+        model_code, step_id, actor=current_user, request=request
+    )
+
+
+@router.put(
+    "/products/{model_code}/flowchart/reorder",
+    response_model=List[FlowchartStepRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_reorder_flowchart_steps(
+    model_code: str,
+    payload: FlowchartReorderRequest,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().reorder_steps(
+        model_code, payload, actor=current_user, request=request
     )

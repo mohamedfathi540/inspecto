@@ -293,6 +293,69 @@ def test_v3_specs_photos_xlsm_materials_bom_and_rbac():
         assert op.post("/api/materials", json={"code": "NOPE", "name": "Nope"}).status_code == 403
         assert op.put("/api/v1/specs/products/HT101L/bom", json=[]).status_code == 403
 
+        # 9b. Product Part Process Flowchart CRUD + photo upload + reorder + RBAC
+        fc_create_1 = admin.post(
+            "/api/v1/specs/products/HT101L/flowchart/steps",
+            json={
+                "partSlug": "foam_injection",
+                "title": "Pre-heat mold to 42C",
+                "description": "Apply release wax and verify mold temp.",
+                "nodeType": "start",
+                "qcCriteria": "40C - 45C",
+            },
+        )
+        assert fc_create_1.status_code == 201
+        s1_id = fc_create_1.json()["id"]
+
+        fc_create_2 = admin.post(
+            "/api/v1/specs/products/HT101L/flowchart/steps",
+            json={
+                "partSlug": "foam_injection",
+                "title": "Inject Memory Foam",
+                "description": "Pour Iso + Polyol mix.",
+                "nodeType": "qc_check",
+                "qcCriteria": "Total raw weight 940g ± 15g",
+            },
+        )
+        assert fc_create_2.status_code == 201
+        s2_id = fc_create_2.json()["id"]
+
+        # Upload photo to step 2 -> auto-optimized to WebP
+        fc_photo = admin.post(
+            f"/api/v1/specs/products/HT101L/flowchart/steps/{s2_id}/photo",
+            files={"file": ("step.png", _make_png_bytes(), "image/png")},
+        )
+        assert fc_photo.status_code == 200
+        assert fc_photo.json()["photoUrl"].endswith(".webp")
+        fc_media = admin.get(fc_photo.json()["photoUrl"])
+        assert fc_media.status_code == 200
+        assert fc_media.headers["content-type"] == "image/webp"
+
+        # Reorder steps
+        fc_reord = admin.put(
+            "/api/v1/specs/products/HT101L/flowchart/reorder",
+            json={"partSlug": "foam_injection", "stepIds": [s2_id, s1_id]},
+        )
+        assert fc_reord.status_code == 200
+        assert [s["id"] for s in fc_reord.json()] == [s2_id, s1_id]
+
+        # Operator can view flowchart, cannot mutate
+        assert op.get("/api/v1/specs/products/HT101L/flowchart").status_code == 200
+        assert (
+            op.post(
+                "/api/v1/specs/products/HT101L/flowchart/steps",
+                json={"partSlug": "packing", "title": "Hack"},
+            ).status_code
+            == 403
+        )
+
+        # Delete step cleans up cleanly
+        assert admin.delete(f"/api/v1/specs/products/HT101L/flowchart/steps/{s2_id}").status_code == 200
+        remaining_fc = op.get("/api/v1/specs/products/HT101L/flowchart?part=foam_injection").json()
+        assert len(remaining_fc) == 1
+        assert remaining_fc[0]["id"] == s1_id
+        assert remaining_fc[0]["stepOrder"] == 1
+
         # 10. Audit logs recorded all new v3 actions
         logs = admin.get("/api/v1/admin/audit-logs?limit=50")
         assert logs.status_code == 200

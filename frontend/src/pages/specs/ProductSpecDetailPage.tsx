@@ -30,10 +30,11 @@ import {
   uploadProductPhoto,
 } from "@/api/specs";
 import { Can } from "@/components/auth/Can";
+import { ProductFlowchartTab } from "@/components/specs/ProductFlowchartTab";
 import { useAuthStore } from "@/stores/authStore";
 import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
 
-type SpecTab = "core" | "cover" | "dimensions" | "packing" | "regulatory" | "bom";
+type SpecTab = "core" | "cover" | "dimensions" | "packing" | "regulatory" | "bom" | "flowchart";
 
 const BOM_STAGE_META: Record<
   string,
@@ -588,7 +589,7 @@ export function ProductSpecDetailPage() {
             )}
           </div>
 
-          {/* 6 Spec Tabs */}
+          {/* 7 Spec Tabs */}
           <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3 no-print">
             {(
               [
@@ -598,6 +599,7 @@ export function ProductSpecDetailPage() {
                 ["packing", "Packing & Bag", "التعبئة والشنطة"],
                 ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
                 ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
+                ["flowchart", "Flowchart", "خريطة التصنيع"],
               ] as const
             ).map(([key, en, ar]) => (
               <button
@@ -971,6 +973,13 @@ export function ProductSpecDetailPage() {
                 </div>
               )}
             </div>
+          )}
+
+          {tab === "flowchart" && (
+            <ProductFlowchartTab
+              modelCode={detail.code}
+              categorySlug={detail.categorySlug}
+            />
           )}
         </div>
       </div>
