@@ -63,6 +63,10 @@ export interface ProductSpecPayload {
   standardsCompliance: string;
   primaryPackaging: string;
   boxContents: string;
+  bagType: string;
+  bagDimensionsCm: string;
+  bagMaterial: string;
+  bagDetails: string;
   washingInstructions: string;
   warningLabels: string;
   extraNotes: string;

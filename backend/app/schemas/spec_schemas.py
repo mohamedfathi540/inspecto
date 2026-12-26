@@ -62,9 +62,13 @@ class ProductSpecPayload(BaseModel):
     deviceClassification: str = ""
     standardsCompliance: str = ""
 
-    # Packaging & Care
+    # Packaging, Bag & Care
     primaryPackaging: str = ""
     boxContents: str = ""
+    bagType: str = ""
+    bagDimensionsCm: str = ""
+    bagMaterial: str = ""
+    bagDetails: str = ""
     washingInstructions: str = ""
     warningLabels: str = ""
     extraNotes: str = ""

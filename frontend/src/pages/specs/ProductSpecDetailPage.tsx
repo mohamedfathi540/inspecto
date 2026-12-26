@@ -28,7 +28,7 @@ import { Can } from "@/components/auth/Can";
 import { useAuthStore } from "@/stores/authStore";
 import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
 
-type SpecTab = "core" | "cover" | "dimensions" | "regulatory" | "bom";
+type SpecTab = "core" | "cover" | "dimensions" | "packing" | "regulatory" | "bom";
 
 export function ProductSpecDetailPage() {
   const { code = "" } = useParams();
@@ -445,14 +445,15 @@ export function ProductSpecDetailPage() {
             )}
           </div>
 
-          {/* 5 Spec Tabs */}
+          {/* 6 Spec Tabs */}
           <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3 no-print">
             {(
               [
                 ["core", "Core & Foam", "الفوم والتركيبة"],
                 ["cover", "Cover & Sewing", "الكسوة والحياكة"],
                 ["dimensions", "Dimensions & QC", "الأبعاد والجودة"],
-                ["regulatory", "ISO 13485 & Care", "المعايير والتعبئة"],
+                ["packing", "Packing & Bag", "التعبئة والشنطة"],
+                ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
                 ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
               ] as const
             ).map(([key, en, ar]) => (
@@ -479,14 +480,6 @@ export function ProductSpecDetailPage() {
               {renderField("Total Raw Weight (g)", "إجمالي وزن الخامة (جم)", "totalRawWeightG", "number")}
               {renderField("Mixing Ratio", "نسبة الخلط", "mixingRatio")}
               {renderField("Cooling Gel", "جل التبريد", "coolingGel")}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {isAr ? "عدد القطع في الكرتون" : "Std Box Qty"}
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900">
-                  {detail.stdBoxQty ?? "—"}
-                </div>
-              </div>
             </div>
           )}
 
@@ -503,12 +496,59 @@ export function ProductSpecDetailPage() {
           {tab === "dimensions" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {renderField("Product Dimensions (cm)", "الأبعاد (سم)", "dimensionsCm")}
-              {renderField("Carton Dimensions (cm)", "أبعاد الكرتونة (سم)", "cartonDimensionsCm")}
               {renderField("Net Weight Spec", "الوزن الصافي", "netWeightSpec")}
               {renderField("Gross Weight Spec", "الوزن الإجمالي بالكسوة", "grossWeightSpec")}
               {renderField("Compression Spec", "الانضغاط", "compressionSpec")}
               {renderField("Rebound Time Spec", "زمن الارتداد", "reboundTimeSpec")}
               {renderField("GS1 Barcode", "كود الباركود (GS1)", "gs1Barcode")}
+            </div>
+          )}
+
+          {tab === "packing" && (
+            <div className="space-y-5">
+              {/* Carton & Box Packing */}
+              <div className="space-y-2.5">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                  {isAr ? "تفاصيل الكرتون والتعبئة" : "Carton & Box Packing"}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {isAr ? "عدد القطع في الكرتون (Std Box Qty)" : "Std Box Qty"}
+                    </div>
+                    {editMode ? (
+                      <input
+                        type="number"
+                        min={1}
+                        value={meta.stdBoxQty}
+                        onChange={(e) => setMeta({ ...meta, stdBoxQty: e.target.value })}
+                        placeholder="e.g. 12"
+                        className="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"
+                      />
+                    ) : (
+                      <div className="mt-1 text-sm font-semibold text-slate-900">
+                        {detail.stdBoxQty ?? "—"}
+                      </div>
+                    )}
+                  </div>
+                  {renderField("Carton Dimensions (cm)", "أبعاد الكرتونة (سم)", "cartonDimensionsCm")}
+                  {renderField("Primary Packaging", "التعبئة الأولية", "primaryPackaging", "textarea")}
+                  {renderField("Box Contents", "محتويات العلبة", "boxContents", "textarea")}
+                </div>
+              </div>
+
+              {/* Bag Details */}
+              <div className="space-y-2.5 pt-3 border-t border-slate-200">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                  {isAr ? "تفاصيل الشنطة / الكيس" : "Bag Details"}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {renderField("Bag Type", "نوع الشنطة / الكيس", "bagType")}
+                  {renderField("Bag Dimensions (cm)", "أبعاد الشنطة / الكيس (سم)", "bagDimensionsCm")}
+                  {renderField("Bag Material & Thickness", "خامة وسماكة الشنطة", "bagMaterial")}
+                  {renderField("Bag & Brochure Details", "تفاصيل الشنطة والبروشور والطباعة", "bagDetails", "textarea")}
+                </div>
+              </div>
             </div>
           )}
 
@@ -522,10 +562,8 @@ export function ProductSpecDetailPage() {
               {renderField("Warranty", "الضمان", "warranty")}
               {renderField("Device Classification", "تصنيف الجهاز", "deviceClassification")}
               {renderField("Standards Compliance", "توافق المنتج مع المعايير", "standardsCompliance")}
-              {renderField("Primary Packaging", "التعبئة الأولية", "primaryPackaging")}
-              {renderField("Box Contents", "محتويات العلبة", "boxContents")}
-              {renderField("Washing Instructions", "تعليمات الغسيل", "washingInstructions")}
-              {renderField("Warning Labels", "ملصقات التحذير", "warningLabels")}
+              {renderField("Washing Instructions", "تعليمات الغسيل", "washingInstructions", "textarea")}
+              {renderField("Warning Labels", "ملصقات التحذير", "warningLabels", "textarea")}
             </div>
           )}
 
