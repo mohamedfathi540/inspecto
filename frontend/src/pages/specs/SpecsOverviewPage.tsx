@@ -11,7 +11,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { getCategories, listSpecProducts, updateProductSpec } from "@/api/specs";
+import { getCategories, getProductFullDetail, listSpecProducts, updateProductSpec } from "@/api/specs";
 import { Can } from "@/components/auth/Can";
 import { ImportXlsmModal } from "@/components/specs/ImportXlsmModal";
 import { useAuthStore } from "@/stores/authStore";
@@ -270,6 +270,20 @@ export function SpecsOverviewPage() {
             <Link
               key={p.code}
               to={`/specs/products/${encodeURIComponent(p.code)}`}
+              onMouseEnter={() => {
+                qc.prefetchQuery({
+                  queryKey: ["specs", "product", p.code],
+                  queryFn: () => getProductFullDetail(p.code),
+                  staleTime: 60_000,
+                });
+              }}
+              onFocus={() => {
+                qc.prefetchQuery({
+                  queryKey: ["specs", "product", p.code],
+                  queryFn: () => getProductFullDetail(p.code),
+                  staleTime: 60_000,
+                });
+              }}
               className="group bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md transition overflow-hidden flex flex-col"
             >
               <div className="aspect-[4/3] bg-slate-100 relative overflow-hidden flex items-center justify-center">

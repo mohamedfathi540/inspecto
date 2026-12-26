@@ -191,6 +191,7 @@ export function ProductSpecDetailPage() {
   const { data: allMaterials = [] } = useQuery({
     queryKey: ["materials", "all-for-bom"],
     queryFn: () => listMaterials(),
+    enabled: bomEditing,
   });
 
   useEffect(() => {
