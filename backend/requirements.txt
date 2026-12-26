@@ -11,3 +11,4 @@ PyJWT>=2.8.0
 slowapi>=0.1.9
 python-multipart>=0.0.12
 Pillow>=10.4.0
+pymupdf>=1.25.0

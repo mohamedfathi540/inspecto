@@ -361,6 +361,28 @@ def init_db() -> None:
         );
 
         CREATE INDEX IF NOT EXISTS ix_flowchart_model_part ON product_flowchart_steps(model_code, part_slug, step_order);
+
+        CREATE TABLE IF NOT EXISTS product_brochures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
+            brand TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            is_current INTEGER NOT NULL DEFAULT 1,
+            view_pdf_path TEXT NOT NULL,
+            original_pdf_path TEXT,
+            preview_path TEXT,
+            original_filename TEXT NOT NULL DEFAULT '',
+            view_size_bytes INTEGER NOT NULL DEFAULT 0,
+            original_size_bytes INTEGER NOT NULL DEFAULT 0,
+            page_count INTEGER NOT NULL DEFAULT 1,
+            sha256 TEXT NOT NULL DEFAULT '',
+            change_notes TEXT NOT NULL DEFAULT '',
+            uploaded_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_brochures_model_brand ON product_brochures(model_code, brand, is_current);
+        CREATE INDEX IF NOT EXISTS ix_brochures_sha ON product_brochures(sha256);
         """
     )
 

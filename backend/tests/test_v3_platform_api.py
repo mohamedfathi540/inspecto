@@ -374,6 +374,69 @@ def test_v3_specs_photos_xlsm_materials_bom_and_rbac():
         assert len(copied.json()) == 1
         assert copied.json()[0]["title"] == "Pre-heat mold to 42C"
 
+        # 9c. Versioned Brand Brochures (HT & MAX) — Option B storage + WebP preview + RBAC
+        import pymupdf
+
+        def _make_pdf_bytes(text: str) -> bytes:
+            doc = pymupdf.open()
+            page = doc.new_page(width=400, height=560)
+            page.insert_text((40, 80), text, fontsize=18)
+            data = doc.tobytes()
+            doc.close()
+            return data
+
+        b1 = admin.post(
+            "/api/v1/specs/products/HT101L/brochures",
+            data={"brand": "HT", "changeNotes": "Initial HT brochure"},
+            files={"file": ("HT101L_HT.pdf", _make_pdf_bytes("HT Medical v1"), "application/pdf")},
+        )
+        assert b1.status_code == 201
+        b1_json = b1.json()
+        assert b1_json["version"] == 1
+        assert b1_json["isCurrent"] is True
+        assert b1_json["previewUrl"].endswith(".webp")
+        assert b1_json["originalPdfUrl"] is not None
+
+        # Verify PDF & preview media serving
+        pdf_resp = op.get(b1_json["viewPdfUrl"])
+        assert pdf_resp.status_code == 200
+        assert pdf_resp.headers["content-type"] == "application/pdf"
+        prev_resp = op.get(b1_json["previewUrl"])
+        assert prev_resp.status_code == 200
+        assert prev_resp.headers["content-type"] == "image/webp"
+
+        # Upload v2 for HT -> Option B prunes v1 print original while keeping v1 screen PDF
+        b2 = admin.post(
+            "/api/v1/specs/products/HT101L/brochures",
+            data={"brand": "HT", "changeNotes": "Updated logo"},
+            files={"file": ("HT101L_HT_v2.pdf", _make_pdf_bytes("HT Medical v2"), "application/pdf")},
+        )
+        assert b2.status_code == 201
+        assert b2.json()["version"] == 2
+        assert b2.json()["originalPdfUrl"] is not None
+
+        b_list = op.get("/api/v1/specs/products/HT101L/brochures?brand=HT").json()
+        assert len(b_list) == 2
+        v2_row = next(x for x in b_list if x["version"] == 2)
+        v1_row = next(x for x in b_list if x["version"] == 1)
+        assert v2_row["isCurrent"] is True and v2_row["originalPdfUrl"] is not None
+        assert v1_row["isCurrent"] is False and v1_row["originalPdfUrl"] is None
+        assert op.get(v1_row["viewPdfUrl"]).status_code == 200  # v1 screen PDF still viewable!
+
+        # Operator cannot upload brochures
+        assert (
+            op.post(
+                "/api/v1/specs/products/HT101L/brochures",
+                data={"brand": "MAX"},
+                files={"file": ("x.pdf", _make_pdf_bytes("Hack"), "application/pdf")},
+            ).status_code
+            == 403
+        )
+
+        # Catalog summary shows brochureBrands badge
+        cards = op.get("/api/v1/specs/products?search=HT101L").json()
+        assert "HT" in cards[0]["brochureBrands"]
+
         # 10. Audit logs recorded all new v3 actions
         logs = admin.get("/api/v1/admin/audit-logs?limit=50")
         assert logs.status_code == 200

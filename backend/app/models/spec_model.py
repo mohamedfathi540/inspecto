@@ -238,7 +238,12 @@ class SpecModel:
                     WHERE p.model_code = m.code
                     ORDER BY p.is_primary DESC, p.sort_order ASC, p.id ASC
                     LIMIT 1
-                ) AS primary_photo_path
+                ) AS primary_photo_path,
+                (
+                    SELECT GROUP_CONCAT(DISTINCT b.brand)
+                    FROM product_brochures b
+                    WHERE b.model_code = m.code AND b.is_current = 1
+                ) AS brochure_brands_csv
             FROM product_models m
             LEFT JOIN product_specifications s ON s.model_code = m.code
             {where_sql}
@@ -260,6 +265,7 @@ class SpecModel:
                 "hasFullSpec": bool(r["has_full_spec"]),
                 "dimensionsCm": r["dimensions_cm"] or "",
                 "netWeightSpec": r["net_weight_spec"] or "",
+                "brochureBrands": sorted(r["brochure_brands_csv"].split(",")) if r["brochure_brands_csv"] else [],
             }
             for r in rows
         ]

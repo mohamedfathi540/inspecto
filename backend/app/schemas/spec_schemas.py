@@ -90,6 +90,7 @@ class ProductSummaryCard(BaseModel):
     hasFullSpec: bool = False
     dimensionsCm: str = ""
     netWeightSpec: str = ""
+    brochureBrands: List[str] = Field(default_factory=list)
 
 
 class ProductFullDetailResponse(BaseModel):
@@ -171,6 +172,27 @@ class FlowchartSourceSummary(BaseModel):
     nameAr: str = ""
     totalSteps: int
     parts: List[str] = Field(default_factory=list)
+
+
+BrochureBrand = Literal["HT", "MAX"]
+
+
+class ProductBrochureRecord(BaseModel):
+    id: int
+    modelCode: str
+    brand: BrochureBrand
+    version: int
+    isCurrent: bool = True
+    viewPdfUrl: str
+    originalPdfUrl: Optional[str] = None
+    previewUrl: Optional[str] = None
+    originalFilename: str = ""
+    viewSizeBytes: int = 0
+    originalSizeBytes: int = 0
+    pageCount: int = 1
+    changeNotes: str = ""
+    uploadedBy: str = ""
+    createdAt: str
 
 
 class SpecImportSummary(BaseModel):

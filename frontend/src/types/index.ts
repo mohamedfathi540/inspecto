@@ -108,6 +108,7 @@ export interface ProductSummaryCard {
   hasFullSpec: boolean;
   dimensionsCm: string;
   netWeightSpec: string;
+  brochureBrands?: string[];
 }
 
 export interface ProductFullDetailResponse {
@@ -165,6 +166,26 @@ export interface FlowchartSourceSummary {
   nameAr: string;
   totalSteps: number;
   parts: string[];
+}
+
+export type BrochureBrand = "HT" | "MAX";
+
+export interface ProductBrochureRecord {
+  id: number;
+  modelCode: string;
+  brand: BrochureBrand;
+  version: number;
+  isCurrent: boolean;
+  viewPdfUrl: string;
+  originalPdfUrl?: string | null;
+  previewUrl?: string | null;
+  originalFilename: string;
+  viewSizeBytes: number;
+  originalSizeBytes: number;
+  pageCount: number;
+  changeNotes: string;
+  uploadedBy: string;
+  createdAt: string;
 }
 
 export interface SectionFieldDef {

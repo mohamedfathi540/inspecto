@@ -13,7 +13,8 @@
    - **Standard Print & Scan, Box Packing, Traceability & Reports**: Generate/scan piece and box labels, log post-scan defect reasons, trace barcodes to their immutable batch raw-material snapshot, manage/archive production batches, browse the Daily Production Archive, and export native two-sheet `.xlsx` reports.
 3. **Product Full Specifications (`/specs`)**
    - **5 Product Categories**: **Mattresses** (`matt`), **Pillows** (`pillows`), **Seats** (`seats`), **Support** (`support`), and **Shoes** (`shoes` — deduplicated medical & diabetic footwear models), sharing the single `product_models` source of truth with Foam Line QC.
-   - **Bilingual ISO 13485 Spec Sheets**: 7 structured tabs (*Core & Foam*, *Cover & Sewing*, *Dimensions & QC*, *Packing & Bag*, *ISO 13485 & Care*, *Categorized BOM*, and *Process & QC Flowchart*), inline edit mode, and `@media print` spec sheet layout.
+   - **Bilingual ISO 13485 Spec Sheets**: 8 structured tabs (*Core & Foam*, *Cover & Sewing*, *Dimensions & QC*, *Packing & Bag*, *ISO 13485 & Care*, *Categorized BOM*, *Process & QC Flowchart*, and *Brochures HT/MAX*), inline edit mode, and `@media print` spec sheet layout.
+   - **Versioned Brand Brochures (HT & MAX)**: Dual-brand PDF brochure manager with automatic WebP cover preview (~60 KB), compressed screen PDF (~1–2 MB) for instant viewing, SHA-256 deduplication, and Option-B storage (keeps the print-ready original for the latest active version while auto-pruning superseded originals on update), plus a resumable 10GB+ CLI folder importer.
    - **Categorized Product BOM View**: Linked materials are grouped into color-coded inspector cards by product part (*Foam Piece / Core*, *Outer Cover*, *Inner Cover*, *Bag Packing*, *Packaging & Brochure*, plus footwear stages for Shoes) with one-click part filter pills.
    - **Visual Process & QC Flowchart Creator**: Per-product, per-part flowcharts (*Foam Injection*, *Outer Cover*, *Inner Cover*, *Bag Packing*, *Final Packing*, and 5 *Shoes* stages) with step numbering, 5 node types (`Start`, `Process`, `QC Inspection`, `Decision`, `Finish`), inline quick-add (`Enter`), 1-click **Arabic Standard Flow** templates, **Copy From Product** (including photos), up/down reordering, and **step reference photos** (click, drag-and-drop, or `Ctrl+V` paste + lightbox zoom).
    - **Optimized Multi-Photo Gallery & `.xlsm` Bulk Importer**: Upload/manage multiple photos per model with Pillow validation and automatic **WebP optimization** (max 1200px, EXIF-aware), immutable browser caching (`max-age=31536000, immutable`), lazy grid loading (`loading="lazy" decoding="async"`), and `.xlsm`/`.xlsx` bulk import via UI or CLI.
@@ -185,6 +186,9 @@ backend/.venv/bin/python backend/scripts/seed_standard_flowcharts.py
 
 # 4) Optimize any legacy uploaded product photos to WebP (max 1200px)
 backend/.venv/bin/python backend/scripts/optimize_existing_photos.py
+
+# 5) Bulk-import large (10GB+) HT & MAX brochure PDF folders (resumable, low-RAM)
+backend/.venv/bin/python backend/scripts/import_brochures_from_folder.py backend/data/brochures_inbox --move
 ```
 
 *(You can also import individual `.xlsm` workbooks anytime from **Product Specs → Import .xlsm Workbook** with `specs:manage` permission.)*

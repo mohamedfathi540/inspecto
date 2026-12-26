@@ -304,6 +304,20 @@ export function SpecsOverviewPage() {
                 <span className="absolute top-2.5 start-2.5 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-xs font-extrabold tracking-wide">
                   {p.code}
                 </span>
+                {p.brochureBrands && p.brochureBrands.length > 0 && (
+                  <div className="absolute bottom-2 start-2.5 flex items-center gap-1">
+                    {p.brochureBrands.map((b) => (
+                      <span
+                        key={b}
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-sm ${
+                          b === "MAX" ? "bg-emerald-600/90" : "bg-indigo-600/90"
+                        }`}
+                      >
+                        {b} PDF
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <span
                   className={`absolute top-2.5 end-2.5 px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-white shadow-sm ${
                     p.material === "Memory Foam"

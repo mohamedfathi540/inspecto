@@ -63,8 +63,8 @@ def health():
 
 
 @app.get("/api/v1/media/{file_path:path}")
-def serve_uploaded_media(file_path: str):
-    """Safely serve uploaded product/material images with strict path-traversal containment."""
+def serve_uploaded_media(file_path: str, download: str | None = None):
+    """Safely serve uploaded product/material images and brochure PDFs with strict path-traversal containment."""
     upload_root = resolve_upload_dir()
     normalized = (file_path or "").replace("\\", "/").lstrip("/")
     if not normalized or ".." in normalized.split("/"):
@@ -74,15 +74,21 @@ def serve_uploaded_media(file_path: str):
     if not str(candidate).startswith(root_str) or not candidate.is_file():
         raise HTTPException(status_code=404, detail="Media file not found")
     media_type, _ = mimetypes.guess_type(str(candidate))
-    if media_type not in ("image/jpeg", "image/png", "image/webp"):
+    if media_type not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
         raise HTTPException(status_code=403, detail="Unsupported media type")
+    headers = {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if download:
+        safe_name = "".join(c for c in download if c.isalnum() or c in (" ", ".", "_", "-")).strip() or candidate.name
+        headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'
+    elif media_type == "application/pdf":
+        headers["Content-Disposition"] = f'inline; filename="{candidate.name}"'
     return FileResponse(
         path=str(candidate),
         media_type=media_type,
-        headers={
-            "Cache-Control": "public, max-age=31536000, immutable",
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )
 
 

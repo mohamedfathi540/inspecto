@@ -1,10 +1,12 @@
 import { apiClient } from "./client";
 import type {
+  BrochureBrand,
   FlowchartSourceSummary,
   FlowchartStepPayload,
   FlowchartStepRecord,
   ProductBomItem,
   ProductBomLinkUpsert,
+  ProductBrochureRecord,
   ProductCategoryRecord,
   ProductFullDetailResponse,
   ProductPhotoRecord,
@@ -207,4 +209,53 @@ export async function copyFlowchartFromProduct(
     payload
   );
   return res.data;
+}
+
+// -------------------- Versioned Brand Brochures (HT & MAX) --------------------
+export async function getProductBrochures(
+  modelCode: string,
+  brand?: BrochureBrand
+): Promise<ProductBrochureRecord[]> {
+  const res = await apiClient.get<ProductBrochureRecord[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures`,
+    { params: brand ? { brand } : undefined }
+  );
+  return res.data;
+}
+
+export async function uploadProductBrochure(
+  modelCode: string,
+  brand: BrochureBrand,
+  file: File,
+  changeNotes = ""
+): Promise<ProductBrochureRecord> {
+  const form = new FormData();
+  form.append("brand", brand);
+  form.append("changeNotes", changeNotes);
+  form.append("file", file);
+  const res = await apiClient.post<ProductBrochureRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures`,
+    form,
+    { timeout: 300_000 }
+  );
+  return res.data;
+}
+
+export async function restoreProductBrochure(
+  modelCode: string,
+  brochureId: number
+): Promise<ProductBrochureRecord> {
+  const res = await apiClient.patch<ProductBrochureRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures/${brochureId}/restore`
+  );
+  return res.data;
+}
+
+export async function deleteProductBrochure(
+  modelCode: string,
+  brochureId: number
+): Promise<void> {
+  await apiClient.delete(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures/${brochureId}`
+  );
 }

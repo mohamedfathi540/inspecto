@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 
 from ..controllers.auth_dependencies import get_current_user, require_permission
+from ..controllers.brochure_controller import BrochureController
 from ..controllers.flowchart_controller import FlowchartController
 from ..controllers.material_controller import MaterialController
 from ..controllers.spec_controller import SpecController
@@ -16,6 +17,7 @@ from ..schemas.spec_schemas import (
     FlowchartStepCreate,
     FlowchartStepRecord,
     FlowchartStepUpdate,
+    ProductBrochureRecord,
     ProductCategoryRecord,
     ProductCreateWithSpecRequest,
     ProductFullDetailResponse,
@@ -327,4 +329,72 @@ def api_copy_flowchart_from_product(
 ):
     return FlowchartController().copy_from_product(
         model_code, payload, actor=current_user, request=request
+    )
+
+
+# -------------------- Versioned Brand Brochures (HT & MAX) --------------------
+@router.get(
+    "/products/{model_code}/brochures",
+    response_model=List[ProductBrochureRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_product_brochures(
+    model_code: str,
+    brand: Optional[str] = Query(None),
+):
+    return BrochureController().list_brochures(model_code, brand=brand)
+
+
+@router.post(
+    "/products/{model_code}/brochures",
+    response_model=ProductBrochureRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+async def api_upload_product_brochure(
+    model_code: str,
+    request: Request,
+    brand: str = Form(...),
+    changeNotes: str = Form(""),
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return await BrochureController().upload_brochure(
+        model_code,
+        file,
+        brand=brand,
+        change_notes=changeNotes,
+        actor=current_user,
+        request=request,
+    )
+
+
+@router.patch(
+    "/products/{model_code}/brochures/{brochure_id}/restore",
+    response_model=ProductBrochureRecord,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_restore_product_brochure(
+    model_code: str,
+    brochure_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return BrochureController().restore_version(
+        model_code, brochure_id, actor=current_user, request=request
+    )
+
+
+@router.delete(
+    "/products/{model_code}/brochures/{brochure_id}",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_delete_product_brochure(
+    model_code: str,
+    brochure_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return BrochureController().delete_version(
+        model_code, brochure_id, actor=current_user, request=request
     )

@@ -30,11 +30,20 @@ import {
   uploadProductPhoto,
 } from "@/api/specs";
 import { Can } from "@/components/auth/Can";
+import { ProductBrochuresTab } from "@/components/specs/ProductBrochuresTab";
 import { ProductFlowchartTab } from "@/components/specs/ProductFlowchartTab";
 import { useAuthStore } from "@/stores/authStore";
 import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
 
-type SpecTab = "core" | "cover" | "dimensions" | "packing" | "regulatory" | "bom" | "flowchart";
+type SpecTab =
+  | "core"
+  | "cover"
+  | "dimensions"
+  | "packing"
+  | "regulatory"
+  | "bom"
+  | "flowchart"
+  | "brochures";
 
 const BOM_STAGE_META: Record<
   string,
@@ -601,6 +610,7 @@ export function ProductSpecDetailPage() {
                 ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
                 ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
                 ["flowchart", "Flowchart", "خريطة التصنيع"],
+                ["brochures", "Brochures (HT / MAX)", "البروشورات (HT / MAX)"],
               ] as const
             ).map(([key, en, ar]) => (
               <button
@@ -982,6 +992,8 @@ export function ProductSpecDetailPage() {
               categorySlug={detail.categorySlug}
             />
           )}
+
+          {tab === "brochures" && <ProductBrochuresTab modelCode={detail.code} />}
         </div>
       </div>
 
