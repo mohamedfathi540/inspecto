@@ -107,11 +107,11 @@ def test_v3_specs_photos_xlsm_materials_bom_and_rbac():
     with tempfile.TemporaryDirectory() as tmpdir:
         admin, op = _make_clients(tmpdir)
 
-        # 1. Categories seeded (4)
+        # 1. Categories seeded (5)
         cats = admin.get("/api/v1/specs/categories")
         assert cats.status_code == 200
         slugs = [c["slug"] for c in cats.json()]
-        assert slugs == ["matt", "pillows", "seats", "support"]
+        assert slugs == ["matt", "pillows", "seats", "support", "shoes"]
 
         # 2. Import XLSM/XLSX with embedded photo -> idempotent on 2nd run
         wb_bytes = _make_sample_workbook_bytes()

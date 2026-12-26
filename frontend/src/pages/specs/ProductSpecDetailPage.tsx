@@ -1,14 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  Box,
   Edit3,
   Image as ImageIcon,
   Layers,
+  Package,
   Plus,
   Printer,
   Save,
+  Scissors,
+  ShieldCheck,
+  ShoppingBag,
   Star,
   Trash2,
   Upload,
@@ -29,6 +34,120 @@ import { useAuthStore } from "@/stores/authStore";
 import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
 
 type SpecTab = "core" | "cover" | "dimensions" | "packing" | "regulatory" | "bom";
+
+const BOM_STAGE_META: Record<
+  string,
+  {
+    order: number;
+    labelEn: string;
+    labelAr: string;
+    badgeClass: string;
+    headerClass: string;
+  }
+> = {
+  "Foam Piece": {
+    order: 1,
+    labelEn: "Foam Piece / Core",
+    labelAr: "قطعة الفوم / الحشو",
+    badgeClass: "bg-amber-50 border-amber-200 text-amber-700",
+    headerClass: "bg-amber-50 border-b border-amber-200 text-amber-700",
+  },
+  "Outer Cover": {
+    order: 2,
+    labelEn: "Outer Cover",
+    labelAr: "الكسوة الخارجية",
+    badgeClass: "bg-indigo-50 border-indigo-200 text-indigo-700",
+    headerClass: "bg-indigo-50 border-b border-indigo-200 text-indigo-700",
+  },
+  "Inner Cover": {
+    order: 3,
+    labelEn: "Inner Cover",
+    labelAr: "الكسوة الداخلية",
+    badgeClass: "bg-blue-50 border-blue-200 text-blue-700",
+    headerClass: "bg-blue-50 border-b border-blue-200 text-blue-700",
+  },
+  "Bag Packing": {
+    order: 4,
+    labelEn: "Bag Packing",
+    labelAr: "شنطة التعبئة",
+    badgeClass: "bg-emerald-50 border-emerald-200 text-emerald-700",
+    headerClass: "bg-emerald-50 border-b border-emerald-200 text-emerald-700",
+  },
+  Packaging: {
+    order: 5,
+    labelEn: "Packaging & Brochure",
+    labelAr: "التعبئة والبروشور",
+    badgeClass: "bg-slate-100 border-slate-200 text-slate-700",
+    headerClass: "bg-slate-50 border-b border-slate-200 text-slate-700",
+  },
+  "Shoes Upper & Lining": {
+    order: 11,
+    labelEn: "Shoes Upper & Lining",
+    labelAr: "وجه الحذاء والبطانة",
+    badgeClass: "bg-indigo-50 border-indigo-200 text-indigo-700",
+    headerClass: "bg-indigo-50 border-b border-indigo-200 text-indigo-700",
+  },
+  "Sole & Insole": {
+    order: 12,
+    labelEn: "Sole & Insole",
+    labelAr: "النعل والفرش الداخلي",
+    badgeClass: "bg-amber-50 border-amber-200 text-amber-700",
+    headerClass: "bg-amber-50 border-b border-amber-200 text-amber-700",
+  },
+  "Fasteners & Stitching": {
+    order: 13,
+    labelEn: "Fasteners & Stitching",
+    labelAr: "الإكسسوارات والخياطة",
+    badgeClass: "bg-blue-50 border-blue-200 text-blue-700",
+    headerClass: "bg-blue-50 border-b border-blue-200 text-blue-700",
+  },
+  "Adhesives & Finishing": {
+    order: 14,
+    labelEn: "Adhesives & Finishing",
+    labelAr: "اللواصق والتشطيب",
+    badgeClass: "bg-rose-50 border-rose-200 text-rose-700",
+    headerClass: "bg-rose-50 border-b border-rose-200 text-rose-700",
+  },
+  "Packaging & Labels": {
+    order: 15,
+    labelEn: "Packaging & Labels",
+    labelAr: "التعبئة والليبول",
+    badgeClass: "bg-emerald-50 border-emerald-200 text-emerald-700",
+    headerClass: "bg-emerald-50 border-b border-emerald-200 text-emerald-700",
+  },
+};
+
+const BOM_STAGE_OPTIONS = [
+  "Foam Piece",
+  "Outer Cover",
+  "Inner Cover",
+  "Bag Packing",
+  "Packaging",
+  "Shoes Upper & Lining",
+  "Sole & Insole",
+  "Fasteners & Stitching",
+  "Adhesives & Finishing",
+  "Packaging & Labels",
+];
+
+function renderBomStageIcon(stage: string) {
+  switch (stage) {
+    case "Foam Piece":
+    case "Sole & Insole":
+      return <Box className="w-4 h-4 shrink-0" />;
+    case "Outer Cover":
+    case "Shoes Upper & Lining":
+    case "Fasteners & Stitching":
+      return <Scissors className="w-4 h-4 shrink-0" />;
+    case "Inner Cover":
+    case "Adhesives & Finishing":
+      return <ShieldCheck className="w-4 h-4 shrink-0" />;
+    case "Bag Packing":
+      return <ShoppingBag className="w-4 h-4 shrink-0" />;
+    default:
+      return <Package className="w-4 h-4 shrink-0" />;
+  }
+}
 
 export function ProductSpecDetailPage() {
   const { code = "" } = useParams();
@@ -54,6 +173,7 @@ export function ProductSpecDetailPage() {
   const [specForm, setSpecForm] = useState<ProductSpecPayload | null>(null);
   const [bomDraft, setBomDraft] = useState<ProductBomLinkUpsert[]>([]);
   const [bomEditing, setBomEditing] = useState(false);
+  const [bomStageFilter, setBomStageFilter] = useState<string>("all");
 
   const { data: detail, isLoading } = useQuery({
     queryKey: ["specs", "product", code],
@@ -94,6 +214,21 @@ export function ProductSpecDetailPage() {
       setSelectedPhotoIdx(0);
     }
   }, [detail]);
+
+  const groupedBom = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof detail>["materials"]>();
+    for (const item of detail?.materials || []) {
+      const key = item.usageStage || "Packaging";
+      const list = map.get(key) || [];
+      list.push(item);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const oa = BOM_STAGE_META[a]?.order ?? 99;
+      const ob = BOM_STAGE_META[b]?.order ?? 99;
+      return oa !== ob ? oa - ob : a.localeCompare(b);
+    });
+  }, [detail?.materials]);
 
   const saveSpecMut = useMutation({
     mutationFn: () => {
@@ -609,6 +744,24 @@ export function ProductSpecDetailPage() {
                   {bomDraft.map((row, idx) => (
                     <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                       <select
+                        value={row.usageStage}
+                        onChange={(e) => {
+                          const next = [...bomDraft];
+                          next[idx] = { ...row, usageStage: e.target.value };
+                          setBomDraft(next);
+                        }}
+                        className="col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
+                      >
+                        {BOM_STAGE_OPTIONS.map((st) => (
+                          <option key={st} value={st}>
+                            {isAr ? BOM_STAGE_META[st]?.labelAr || st : BOM_STAGE_META[st]?.labelEn || st}
+                          </option>
+                        ))}
+                        {!BOM_STAGE_OPTIONS.includes(row.usageStage) && row.usageStage && (
+                          <option value={row.usageStage}>{row.usageStage}</option>
+                        )}
+                      </select>
+                      <select
                         value={row.materialId}
                         onChange={(e) => {
                           const matId = Number(e.target.value);
@@ -617,16 +770,15 @@ export function ProductSpecDetailPage() {
                           next[idx] = {
                             ...row,
                             materialId: matId,
-                            usageStage: m?.sectionSlug || row.usageStage,
                             unit: m?.unit || row.unit,
                           };
                           setBomDraft(next);
                         }}
-                        className="col-span-5 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="col-span-4 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                       >
                         {allMaterials.map((m) => (
                           <option key={m.id} value={m.id}>
-                            [{m.sectionSlug}] {m.code} — {m.name}
+                            [{m.subCategory || m.sectionSlug}] {m.code} — {m.name}
                           </option>
                         ))}
                       </select>
@@ -653,7 +805,7 @@ export function ProductSpecDetailPage() {
                           next[idx] = { ...row, unit: e.target.value };
                           setBomDraft(next);
                         }}
-                        className="col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        className="col-span-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
                       />
                       <input
                         placeholder="Notes"
@@ -683,7 +835,7 @@ export function ProductSpecDetailPage() {
                         ...bomDraft,
                         {
                           materialId: first.id,
-                          usageStage: first.sectionSlug,
+                          usageStage: "Foam Piece",
                           qtyPerUnit: 1,
                           unit: first.unit,
                           notes: "",
@@ -701,31 +853,113 @@ export function ProductSpecDetailPage() {
                   {isAr ? "لا توجد خامات مربوطة بعد." : "No factory materials linked to this product yet."}
                 </div>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-xs text-start">
-                    <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
-                      <tr>
-                        <th className="p-2.5 text-start">Section</th>
-                        <th className="p-2.5 text-start">Material</th>
-                        <th className="p-2.5 text-start">Qty / Unit</th>
-                        <th className="p-2.5 text-start">Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {detail.materials.map((m) => (
-                        <tr key={m.id}>
-                          <td className="p-2.5 font-semibold text-indigo-700">{m.usageStage}</td>
-                          <td className="p-2.5">
-                            <span className="font-bold text-slate-900">{m.materialCode}</span> — {m.materialName}
-                          </td>
-                          <td className="p-2.5 font-semibold">
-                            {m.qtyPerUnit ?? "—"} {m.unit}
-                          </td>
-                          <td className="p-2.5 text-slate-600">{m.notes || "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="space-y-4">
+                  {/* Part filter pills for quick inspector scanning */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBomStageFilter("all")}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                        bomStageFilter === "all"
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span>{isAr ? "الكل" : "All Parts"}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          bomStageFilter === "all"
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {detail.materials.length}
+                      </span>
+                    </button>
+                    {groupedBom.map(([stage, items]) => {
+                      const metaInfo = BOM_STAGE_META[stage];
+                      const active = bomStageFilter === stage;
+                      return (
+                        <button
+                          key={stage}
+                          type="button"
+                          onClick={() => setBomStageFilter(active ? "all" : stage)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                            active
+                              ? "bg-slate-900 text-white border-slate-900"
+                              : metaInfo?.badgeClass || "bg-slate-100 border-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {renderBomStageIcon(stage)}
+                          <span>{isAr ? metaInfo?.labelAr || stage : metaInfo?.labelEn || stage}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              active ? "bg-white/20 text-white" : "bg-black/10"
+                            }`}
+                          >
+                            {items.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Separate categorized card per product part */}
+                  {groupedBom
+                    .filter(([stage]) => bomStageFilter === "all" || bomStageFilter === stage)
+                    .map(([stage, items]) => {
+                      const metaInfo = BOM_STAGE_META[stage];
+                      return (
+                        <div
+                          key={stage}
+                          className="border border-slate-200 rounded-2xl overflow-hidden bg-white"
+                        >
+                          <div
+                            className={`px-4 py-2.5 flex items-center justify-between gap-2 ${
+                              metaInfo?.headerClass || "bg-slate-50 border-b border-slate-200 text-slate-700"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 font-extrabold text-xs tracking-wide uppercase">
+                              {renderBomStageIcon(stage)}
+                              <span>
+                                {isAr ? metaInfo?.labelAr || stage : metaInfo?.labelEn || stage}
+                              </span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-white/60 border border-current/20">
+                              {items.length} {isAr ? "خامة" : items.length === 1 ? "item" : "items"}
+                            </span>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-xs text-start">
+                              <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                                <tr>
+                                  <th className="p-2.5 text-start w-36">{isAr ? "الكود" : "Code"}</th>
+                                  <th className="p-2.5 text-start">{isAr ? "الخامة" : "Material"}</th>
+                                  <th className="p-2.5 text-start w-28">{isAr ? "الكمية" : "Qty / Unit"}</th>
+                                  <th className="p-2.5 text-start w-40">{isAr ? "ملاحظات" : "Notes"}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {items.map((m) => (
+                                  <tr key={m.id} className="hover:bg-slate-50/70">
+                                    <td className="p-2.5 font-extrabold text-slate-900 whitespace-nowrap">
+                                      {m.materialCode}
+                                    </td>
+                                    <td className="p-2.5 font-semibold text-slate-800">
+                                      {m.materialName}
+                                    </td>
+                                    <td className="p-2.5 font-bold text-slate-900 whitespace-nowrap">
+                                      {m.qtyPerUnit ?? "—"} {m.unit}
+                                    </td>
+                                    <td className="p-2.5 text-slate-600">{m.notes || "—"}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })}
                 </div>
               )}
             </div>

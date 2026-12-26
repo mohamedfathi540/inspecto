@@ -157,8 +157,8 @@ export function SpecsOverviewPage() {
         </Can>
       </div>
 
-      {/* 4 Category Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {/* Category Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
           type="button"
           onClick={() => selectCategory("all")}
@@ -170,7 +170,13 @@ export function SpecsOverviewPage() {
         >
           <div className="flex items-center justify-between">
             <Layers className="w-5 h-5 opacity-80" />
-            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/15">
+            <span
+              className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                selectedCategory === "all"
+                  ? "bg-white/20 text-white"
+                  : "bg-slate-100 text-slate-700"
+              }`}
+            >
               {products.length}
             </span>
           </div>

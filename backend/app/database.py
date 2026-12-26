@@ -34,6 +34,7 @@ DEFAULT_PRODUCT_CATEGORIES = [
     ("pillows", "Pillows", "المخدات والوسائد", "Ergonomic memory foam, gel, and microfiber pillows", 2),
     ("seats", "Seats", "المقاعد الطبية", "Seat cushions, coccyx rings, and wheelchair pads", 3),
     ("support", "Support", "مساند الظهر والدعم", "Lumbar, leg, knee, neck, and positioning supports", 4),
+    ("shoes", "Shoes", "الأحذية الطبية", "Diabetic shoes, sandals, clogs, slippers, and cast sandals", 5),
 ]
 
 DEFAULT_FACTORY_SECTIONS = [
