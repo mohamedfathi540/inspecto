@@ -12,18 +12,23 @@
    - **Printable A4 Control Sheet (`/foam-line/control-sheet`)**: Filter models and print a laminated A4 sheet of `CMD-UNDO` and `G1`/`G2`/`SC` Code-128 command barcodes.
    - **Standard Print & Scan, Box Packing, Traceability & Reports**: Generate/scan piece and box labels, log post-scan defect reasons, trace barcodes to their immutable batch raw-material snapshot, manage/archive production batches, browse the Daily Production Archive, and export native two-sheet `.xlsx` reports.
 3. **Product Full Specifications (`/specs`)**
-   - **4 Product Categories**: **Mattresses** (`matt`), **Pillows** (`pillows`), **Seats** (`seats`), and **Support** (`support`), sharing the single `product_models` source of truth with Foam Line QC.
-   - **Bilingual ISO 13485 Spec Sheets**: 5 structured tabs (*Core & Foam*, *Cover & Sewing*, *Dimensions & QC*, *ISO 13485 & Care*, and *Linked Materials BOM*), inline edit mode, and `@media print` spec sheet layout.
-   - **Multi-Photo Gallery & `.xlsm` Bulk Importer**: Upload/manage multiple photos per model (with primary thumbnail selection, MIME + Pillow magic-byte validation, and path-traversal protection) and import bilingual `Product_FullSpec_*.xlsm` workbooks via UI or CLI.
+   - **5 Product Categories**: **Mattresses** (`matt`), **Pillows** (`pillows`), **Seats** (`seats`), **Support** (`support`), and **Shoes** (`shoes` — deduplicated medical & diabetic footwear models), sharing the single `product_models` source of truth with Foam Line QC.
+   - **Bilingual ISO 13485 Spec Sheets**: 7 structured tabs (*Core & Foam*, *Cover & Sewing*, *Dimensions & QC*, *Packing & Bag*, *ISO 13485 & Care*, *Categorized BOM*, and *Process & QC Flowchart*), inline edit mode, and `@media print` spec sheet layout.
+   - **Categorized Product BOM View**: Linked materials are grouped into color-coded inspector cards by product part (*Foam Piece / Core*, *Outer Cover*, *Inner Cover*, *Bag Packing*, *Packaging & Brochure*, plus footwear stages for Shoes) with one-click part filter pills.
+   - **Visual Process & QC Flowchart Creator**: Per-product, per-part flowcharts (*Foam Injection*, *Outer Cover*, *Inner Cover*, *Bag Packing*, *Final Packing*, and 5 *Shoes* stages) with step numbering, 5 node types (`Start`, `Process`, `QC Inspection`, `Decision`, `Finish`), inline quick-add (`Enter`), 1-click **Arabic Standard Flow** templates, **Copy From Product** (including photos), up/down reordering, and **step reference photos** (click, drag-and-drop, or `Ctrl+V` paste + lightbox zoom).
+   - **Optimized Multi-Photo Gallery & `.xlsm` Bulk Importer**: Upload/manage multiple photos per model with Pillow validation and automatic **WebP optimization** (max 1200px, EXIF-aware), immutable browser caching (`max-age=31536000, immutable`), lazy grid loading (`loading="lazy" decoding="async"`), and `.xlsm`/`.xlsx` bulk import via UI or CLI.
 4. **4-Section Factory Materials Master (`/materials`)**
-   - Schema-driven, extensible catalog across **Foam Injection** *(live-synced with Foam Line QC batches)*, **Sewing Line** (GSM, roll width, spreading length, composition), **Shoes Line** (leather/sole type, thickness, Shore A hardness), and **Packaging & General** — plus open custom key-value attributes and configurable section schemas (`sections:manage`).
+   - Schema-driven, extensible catalog across **Foam Injection** *(live-synced with Foam Line QC batches)*, **Sewing Line**, **Shoes Line**, and **Packaging & General** — plus open custom key-value attributes and configurable section schemas (`sections:manage`).
+   - **Usage-Based Material Isolation**: Materials within each section are categorized and grouped into dedicated cards with filter pills (e.g., isolating *Outer Cover*, *Inner Cover*, and *Bag Packing* materials inside Sewing Line; *Foam Chemicals*, *Cooling Gel*, *Mold Release*, and *Microfiber* inside Foam Injection; *Uppers*, *Linings*, *Soles*, *Fasteners*, *Adhesives*, and *Packaging* inside Shoes Line).
    - Deleting a material referenced by an existing production batch is blocked with `409 Conflict` to protect barcode traceability.
 5. **Admin & Governance (`/admin/*`)**
    - Internal username/password authentication (no self-registration) using `bcrypt` + HS256 JWT with live DB verification and instant `token_version` revocation.
    - **5 Role Presets** (`admin`, `supervisor`, `operator`, `warehouse`, `viewer`) + **18 granular permissions** enforced on both FastAPI endpoints and React UI (`<Can>` & `<PermissionRoute>`).
    - **Append-Only Activity Audit Log** with actor/action filtering and CSV export.
-6. **Workspace Preferences**
-   - Unified topbar pill with **English / العربية (RTL)** toggle, **Scanner Beep Audio** toggle, **Dark / Light Mode** toggle, and JSON Database Backup/Restore.
+6. **Workspace Preferences & UX Performance**
+   - Unified topbar pill with **English / العربية (RTL)** toggle, **Scanner Beep Audio** toggle, **Dark / Light Mode** toggle (with balanced semantic contrast and consistent **Inter + Cairo** Arabic typography in both languages), and JSON Database Backup/Restore.
+   - **Global Scroll Restoration (`ScrollManager`)**: Returning via browser Back or in-app Back buttons restores your exact previous scroll position across all pages.
+   - **Instant Navigation**: Hover/focus prefetching on catalog cards, 60s TanStack Query caching, and deferred BOM materials fetching eliminate loading flashes.
 
 ---
 
@@ -48,11 +53,11 @@ flowchart TB
     subgraph Backend["Layered FastAPI Backend (backend/app/)"]
         Routes["Routers: auth / admin / specs / materials / models / pieces / boxes / reports"]
         Schemas["Pydantic v2 Schemas (auth / audit / qc / spec / material)"]
-        Ctrls["Controllers (Auth / Admin / Audit / Spec / Material)"]
-        Services["Services: barcode_service + spec_import_service (XLSM)"]
-        Repos["Repositories: user_model / audit_log_model / spec_model / material_model"]
-        DB["SQLite WAL DB (Shared product_models & raw_materials + specs/photos/sections/BOM)"]
-        Media["Persistent Uploads Volume (backend/data/uploads/products/{code}/)"]
+        Ctrls["Controllers (Auth / Admin / Audit / Spec / Material / Flowchart)"]
+        Services["Services: barcode_service + spec_import_service (XLSM) + image_optimizer (WebP)"]
+        Repos["Repositories: user / audit_log / spec / material / flowchart"]
+        DB["SQLite WAL DB (product_models, raw_materials, specs, photos, sections, BOM, flowcharts)"]
+        Media["Persistent Uploads Volume (backend/data/uploads/products/ & flowcharts/)"]
     end
 
     Hub --> Shell
@@ -78,20 +83,24 @@ inspecto/
 │   │   ├── main.py                       # FastAPI app, security headers, /api/v1/media & routers
 │   │   ├── helpers/
 │   │   │   ├── permissions.py            # 5 roles + 18 granular permissions
-│   │   │   └── audit_actions.py          # Append-only AuditAction enum
-│   │   ├── schemas/                      # Pydantic v2 schemas (qc, auth, audit, spec, material)
-│   │   ├── models/                       # SQLite repositories (user, audit_log, spec, material)
-│   │   ├── controllers/                  # Business logic + audit logging + RBAC dependencies
+│   │   │   ├── audit_actions.py          # Append-only AuditAction enum
+│   │   │   └── image_optimizer.py        # Pillow WebP optimizer (max 1200px, EXIF transpose)
+│   │   ├── schemas/                      # Pydantic v2 schemas (qc, auth, audit, spec, material, flowchart)
+│   │   ├── models/                       # SQLite repositories (user, audit_log, spec, material, flowchart)
+│   │   ├── controllers/                  # Business logic + audit logging + RBAC (incl. flowchart_controller)
 │   │   ├── services/
 │   │   │   ├── barcode_service.py        # Piece & 1-Scan command barcode parser/builder
-│   │   │   └── spec_import_service.py    # Idempotent .xlsm/.xlsx bilingual spec & photo importer
-│   │   └── routes/                       # FastAPI routers (auth, admin, specs, materials, qc)
+│   │   │   └── spec_import_service.py    # Idempotent .xlsm/.xlsx bilingual spec & WebP photo importer
+│   │   └── routes/                       # FastAPI routers (auth, admin, specs+flowchart, materials, qc)
 │   ├── scripts/
-│   │   └── seed_specs_from_xlsm.py       # CLI bulk importer for Product_FullSpec_*.xlsm
+│   │   ├── seed_specs_from_xlsm.py       # CLI bulk importer for Product_FullSpec_*.xlsm
+│   │   ├── seed_boms_from_xlsx.py        # Idempotent HT Medical Master_BOM importer, Shoes seeder & spec backfill
+│   │   ├── seed_standard_flowcharts.py   # Idempotent Arabic standard flowchart seeder for all products
+│   │   └── optimize_existing_photos.py   # One-time/idempotent WebP optimizer for uploaded product photos
 │   ├── seed/models.json                  # Initial Foam Line models seed
 │   └── tests/
 │       ├── test_qc_api.py                # Foam Line QC, batches, boxes & RBAC tests
-│       └── test_v3_platform_api.py       # Specs, photos, XLSM, 4-section materials & BOM tests
+│       └── test_v3_platform_api.py       # Specs, WebP photos, XLSM, 4-section materials, BOM & flowchart tests
 ├── frontend/
 │   ├── index.html                        # Vite SPA entry
 │   ├── vite.config.ts                    # Vite config + /api proxy (:8006)
@@ -99,19 +108,19 @@ inspecto/
 │   ├── nginx.conf                        # SPA try_files + /api proxy + 25MB upload limit
 │   ├── public/                           # Brand logo assets (favicon.svg, favicon.jpg)
 │   └── src/
-│       ├── api/                          # Axios client + specs, materials, foamLine, admin APIs
+│       ├── api/                          # Axios client + specs/flowchart, materials, foamLine, admin APIs
 │       ├── stores/authStore.ts           # Zustand persisted auth, locale (EN/AR), theme & beep
 │       ├── components/
 │       │   ├── auth/Can.tsx              # Declarative RBAC UI gating
 │       │   ├── common/Code128Barcode.tsx # Pure TypeScript SVG Code-128 renderer
-│       │   ├── layout/                   # AppShell, ProtectedRoute, PermissionRoute
-│       │   ├── specs/ImportXlsmModal.tsx # Workbook import UI + summary report
+│       │   ├── layout/                   # AppShell, ProtectedRoute, PermissionRoute, ScrollManager
+│       │   ├── specs/                    # ImportXlsmModal, ProductFlowchartTab
 │       │   └── materials/                # MaterialFormModal, SectionConfigModal
 │       └── pages/
 │           ├── FactoryHubPage.tsx        # First Layout (/)
 │           ├── foam/                     # Workstation & 1-Scan, Boxes, Traceability, Batches, Reports, Control Sheet
-│           ├── specs/                    # SpecsOverviewPage, ProductSpecDetailPage
-│           ├── materials/                # MaterialsMasterPage (4 sections)
+│           ├── specs/                    # SpecsOverviewPage (5 categories + prefetch), ProductSpecDetailPage (7 tabs)
+│           ├── materials/                # MaterialsMasterPage (4 sections grouped by usage category)
 │           └── admin/                    # AdminUsersPage, AdminAuditLogsPage
 ├── Docker/                               # Dev Nginx gateway & docker-compose.dev.yml
 ├── docker-compose.yml                    # Production multi-container stack
@@ -162,16 +171,23 @@ docker compose up -d --build
 
 Production mounts a persistent Docker volume (`inspecto_data:/app/data`) storing both `inspecto.db` and `/app/data/uploads/` across restarts.
 
-### 4. Bulk-Importing `.xlsm` Product Specification Workbooks
-
-Place your `Product_FullSpec_*.xlsm` workbooks in a folder and run:
+### 4. Bulk-Importing Specs, BOMs, Flowcharts & Optimizing Photos
 
 ```bash
-cd backend
-.venv/bin/python scripts/seed_specs_from_xlsm.py /path/to/xlsm/folder
+# 1) Import Product_FullSpec_*.xlsm workbooks
+backend/.venv/bin/python backend/scripts/seed_specs_from_xlsm.py /path/to/xlsm/folder
+
+# 2) Import HT Medical Master_BOM (deduplicated products + Shoes + categorized materials + missing spec backfill)
+backend/.venv/bin/python backend/scripts/seed_boms_from_xlsx.py "HT Medical M.BOM Semi.xlsx"
+
+# 3) Seed standard Arabic process flowcharts for all products (inner cover only where applicable)
+backend/.venv/bin/python backend/scripts/seed_standard_flowcharts.py
+
+# 4) Optimize any legacy uploaded product photos to WebP (max 1200px)
+backend/.venv/bin/python backend/scripts/optimize_existing_photos.py
 ```
 
-*(You can also import individual workbooks anytime from **Product Specs → Import .xlsm Workbook** with `specs:manage` permission.)*
+*(You can also import individual `.xlsm` workbooks anytime from **Product Specs → Import .xlsm Workbook** with `specs:manage` permission.)*
 
 ---
 
