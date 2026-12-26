@@ -14,6 +14,7 @@ from PIL import Image, UnidentifiedImageError
 from ..config import get_settings
 from ..database import resolve_upload_dir
 from ..helpers.audit_actions import AuditAction
+from ..helpers.image_optimizer import optimize_product_image
 from ..models.spec_model import SpecModel
 from ..schemas.spec_schemas import ProductCreateWithSpecRequest
 from .audit_log_controller import record_audit
@@ -156,12 +157,13 @@ class SpecController:
                 detail="Image content must be JPEG, PNG, or WEBP",
             )
 
-        sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
-        filename = f"{uuid.uuid4().hex}{ext}"
+        out_bytes, out_ext = optimize_product_image(raw_bytes)
+        sha256_hex = hashlib.sha256(out_bytes).hexdigest()
+        filename = f"{uuid.uuid4().hex}{out_ext}"
         rel_path = f"products/{clean}/{filename}"
         target_path = _safe_resolve_under_uploads(rel_path)
         target_path.parent.mkdir(parents=True, exist_ok=True)
-        target_path.write_bytes(raw_bytes)
+        target_path.write_bytes(out_bytes)
 
         photo = self.repo.add_photo(
             model_code=clean,

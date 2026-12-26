@@ -15,6 +15,7 @@ from PIL import Image, UnidentifiedImageError
 
 from ..controllers.audit_log_controller import record_audit
 from ..database import resolve_upload_dir
+from ..helpers.image_optimizer import optimize_product_image
 from ..helpers.audit_actions import AuditAction
 from ..models.spec_model import SpecModel
 
@@ -244,24 +245,9 @@ class SpecImportService:
             if not raw_img:
                 continue
 
-            # Validate & normalize image format using Pillow
+            # Validate & optimize image to crisp WebP (max 1200px) using Pillow
             try:
-                with Image.open(io.BytesIO(raw_img)) as pil_img:
-                    fmt = (pil_img.format or "PNG").upper()
-                    if fmt == "JPEG":
-                        ext = ".jpg"
-                        out_bytes = raw_img
-                    elif fmt == "PNG":
-                        ext = ".png"
-                        out_bytes = raw_img
-                    elif fmt == "WEBP":
-                        ext = ".webp"
-                        out_bytes = raw_img
-                    else:
-                        buf = io.BytesIO()
-                        pil_img.convert("RGB").save(buf, format="PNG")
-                        out_bytes = buf.getvalue()
-                        ext = ".png"
+                out_bytes, ext = optimize_product_image(raw_img)
             except (UnidentifiedImageError, Exception):
                 continue
 

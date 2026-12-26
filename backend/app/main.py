@@ -80,7 +80,7 @@ def serve_uploaded_media(file_path: str):
         path=str(candidate),
         media_type=media_type,
         headers={
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "public, max-age=31536000, immutable",
             "X-Content-Type-Options": "nosniff",
         },
     )

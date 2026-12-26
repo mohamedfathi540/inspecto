@@ -145,7 +145,8 @@ def test_v3_specs_photos_xlsm_materials_bom_and_rbac():
 
         media_resp = admin.get(body["photos"][0]["url"])
         assert media_resp.status_code == 200
-        assert media_resp.headers["content-type"] == "image/png"
+        assert media_resp.headers["content-type"] == "image/webp"
+        assert "immutable" in media_resp.headers.get("cache-control", "")
 
         # Path traversal attempt on media endpoint rejected
         bad_media = admin.get("/api/v1/media/../../etc/passwd")
