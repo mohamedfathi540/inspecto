@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -151,6 +151,7 @@ function renderBomStageIcon(stage: string) {
 
 export function ProductSpecDetailPage() {
   const { code = "" } = useParams();
+  const navigate = useNavigate();
   const isAr = useAuthStore((s) => s.locale === "ar");
   const qc = useQueryClient();
 
@@ -356,13 +357,20 @@ export function ProductSpecDetailPage() {
     <div className="space-y-6">
       {/* Top Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <Link
-          to="/specs"
+        <button
+          type="button"
+          onClick={() => {
+            if (window.history.state && window.history.state.idx > 0) {
+              navigate(-1);
+            } else {
+              navigate("/specs");
+            }
+          }}
           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{isAr ? "العودة لكتالوج المواصفات" : "Back to Product Specs"}</span>
-        </Link>
+        </button>
 
         <div className="flex items-center gap-2">
           {statusMsg && (

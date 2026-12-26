@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { AppShell } from "@/components/layout/AppShell";
 import { PermissionRoute } from "@/components/layout/PermissionRoute";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
+import { ScrollManager } from "@/components/layout/ScrollManager";
 import { queryClient } from "@/lib/queryClient";
 import { AdminAuditLogsPage } from "@/pages/admin/AdminAuditLogsPage";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
@@ -25,6 +26,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <ScrollManager />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
 
