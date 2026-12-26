@@ -159,6 +159,14 @@ export interface FlowchartStepPayload {
   stepOrder?: number;
 }
 
+export interface FlowchartSourceSummary {
+  modelCode: string;
+  nameEn: string;
+  nameAr: string;
+  totalSteps: number;
+  parts: string[];
+}
+
 export interface SectionFieldDef {
   key: string;
   labelEn: string;

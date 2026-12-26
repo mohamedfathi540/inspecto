@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -18,6 +19,7 @@ from ..helpers.audit_actions import AuditAction
 from ..helpers.image_optimizer import optimize_product_image
 from ..models.flowchart_model import FlowchartModel
 from ..schemas.spec_schemas import (
+    FlowchartCopyRequest,
     FlowchartReorderRequest,
     FlowchartStepCreate,
     FlowchartStepUpdate,
@@ -263,3 +265,72 @@ class FlowchartController:
             request=request,
         )
         return steps
+
+    def list_sources(self) -> List[Dict[str, Any]]:
+        return self.repo.list_products_with_flowcharts()
+
+    def copy_from_product(
+        self,
+        target_model_code: str,
+        payload: FlowchartCopyRequest,
+        *,
+        actor: Dict[str, Any],
+        request: Optional[Request] = None,
+    ) -> List[Dict[str, Any]]:
+        target = _sanitize_model_code(target_model_code)
+        source = _sanitize_model_code(payload.sourceModelCode)
+        if target == source:
+            raise HTTPException(status_code=400, detail="Source and target product cannot be the same")
+        if not self.repo.product_exists(target):
+            raise HTTPException(status_code=404, detail=f"Product {target} not found")
+        if not self.repo.product_exists(source):
+            raise HTTPException(status_code=404, detail=f"Source product {source} not found")
+
+        src_steps = self.repo.list_raw_steps(source, part_slug=payload.partSlug)
+        if not src_steps:
+            raise HTTPException(status_code=404, detail=f"No flowchart steps found on {source}")
+
+        if payload.replaceExisting:
+            old_photos = self.repo.clear_steps(target, part_slug=payload.partSlug)
+            for p in old_photos:
+                _try_unlink(p)
+
+        username = str(actor.get("username") or "")
+        for st in src_steps:
+            created = self.repo.create_step(
+                target,
+                part_slug=st["part_slug"],
+                title=st["title"],
+                description=st["description"] or "",
+                node_type=st["node_type"] or "process",
+                qc_criteria=st["qc_criteria"] or "",
+                created_by=username,
+            )
+            src_photo = st.get("photo_path")
+            if src_photo:
+                try:
+                    src_file = _safe_resolve_under_uploads(src_photo)
+                    if src_file.is_file():
+                        ext = src_file.suffix.lower() or ".webp"
+                        new_rel = f"flowcharts/{target}/{uuid.uuid4().hex}{ext}"
+                        dst_file = _safe_resolve_under_uploads(new_rel)
+                        dst_file.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src_file, dst_file)
+                        self.repo.set_step_photo(target, created["id"], new_rel)
+                except Exception:
+                    pass
+
+        record_audit(
+            actor=actor,
+            action=AuditAction.SPEC_UPDATED,
+            entity_type="flowchart_copy",
+            entity_id=f"{source}->{target}",
+            details={
+                "sourceModelCode": source,
+                "targetModelCode": target,
+                "partSlug": payload.partSlug,
+                "copiedCount": len(src_steps),
+            },
+            request=request,
+        )
+        return self.repo.list_steps(target, part_slug=payload.partSlug)

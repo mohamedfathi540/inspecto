@@ -317,3 +317,90 @@ class FlowchartModel:
         finally:
             conn.close()
         return self.list_steps(clean, clean_part)
+
+    def list_products_with_flowcharts(self) -> List[Dict[str, Any]]:
+        conn = get_conn()
+        rows = conn.execute(
+            """
+            SELECT f.model_code, m.name_en, COALESCE(m.name_ar, '') AS name_ar,
+                   COUNT(f.id) AS total_steps,
+                   GROUP_CONCAT(DISTINCT f.part_slug) AS parts_csv
+            FROM product_flowchart_steps f
+            JOIN product_models m ON m.code = f.model_code
+            GROUP BY f.model_code
+            ORDER BY f.model_code ASC
+            """
+        ).fetchall()
+        conn.close()
+        return [
+            {
+                "modelCode": r["model_code"],
+                "nameEn": r["name_en"],
+                "nameAr": r["name_ar"] or "",
+                "totalSteps": int(r["total_steps"]),
+                "parts": sorted((r["parts_csv"] or "").split(",")) if r["parts_csv"] else [],
+            }
+            for r in rows
+        ]
+
+    def list_raw_steps(
+        self, model_code: str, part_slug: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        clean = _clean_model_code(model_code)
+        conn = get_conn()
+        if part_slug:
+            clean_part = _clean_part_slug(part_slug)
+            rows = conn.execute(
+                """
+                SELECT * FROM product_flowchart_steps
+                WHERE model_code = ? AND part_slug = ?
+                ORDER BY step_order ASC, id ASC
+                """,
+                (clean, clean_part),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM product_flowchart_steps
+                WHERE model_code = ?
+                ORDER BY part_slug ASC, step_order ASC, id ASC
+                """,
+                (clean,),
+            ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+    def clear_steps(self, model_code: str, part_slug: Optional[str] = None) -> List[str]:
+        clean = _clean_model_code(model_code)
+        conn = get_conn()
+        old_photos: List[str] = []
+        try:
+            cur = conn.cursor()
+            if part_slug:
+                clean_part = _clean_part_slug(part_slug)
+                rows = cur.execute(
+                    "SELECT photo_path FROM product_flowchart_steps WHERE model_code = ? AND part_slug = ? AND photo_path IS NOT NULL",
+                    (clean, clean_part),
+                ).fetchall()
+                old_photos = [r["photo_path"] for r in rows if r["photo_path"]]
+                cur.execute(
+                    "DELETE FROM product_flowchart_steps WHERE model_code = ? AND part_slug = ?",
+                    (clean, clean_part),
+                )
+            else:
+                rows = cur.execute(
+                    "SELECT photo_path FROM product_flowchart_steps WHERE model_code = ? AND photo_path IS NOT NULL",
+                    (clean,),
+                ).fetchall()
+                old_photos = [r["photo_path"] for r in rows if r["photo_path"]]
+                cur.execute(
+                    "DELETE FROM product_flowchart_steps WHERE model_code = ?",
+                    (clean,),
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return old_photos

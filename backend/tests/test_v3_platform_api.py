@@ -356,6 +356,24 @@ def test_v3_specs_photos_xlsm_materials_bom_and_rbac():
         assert remaining_fc[0]["id"] == s1_id
         assert remaining_fc[0]["stepOrder"] == 1
 
+        # List flowchart sources & copy flowchart to another product
+        sources = op.get("/api/v1/specs/flowchart/sources")
+        assert sources.status_code == 200
+        assert any(s["modelCode"] == "HT101L" and s["totalSteps"] == 1 for s in sources.json())
+
+        # Create target product HT101M and copy flowchart from HT101L
+        assert admin.put(
+            "/api/v1/specs/products/HT101M",
+            json={"categorySlug": "pillows", "material": "Memory Foam", "nameEn": "Med Contour Pillow"},
+        ).status_code == 200
+        copied = admin.post(
+            "/api/v1/specs/products/HT101M/flowchart/copy-from",
+            json={"sourceModelCode": "HT101L", "partSlug": "foam_injection", "replaceExisting": True},
+        )
+        assert copied.status_code == 200
+        assert len(copied.json()) == 1
+        assert copied.json()[0]["title"] == "Pre-heat mold to 42C"
+
         # 10. Audit logs recorded all new v3 actions
         logs = admin.get("/api/v1/admin/audit-logs?limit=50")
         assert logs.status_code == 200

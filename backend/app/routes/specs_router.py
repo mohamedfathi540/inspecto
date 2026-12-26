@@ -10,7 +10,9 @@ from ..controllers.spec_controller import SpecController
 from ..helpers.permissions import Permission
 from ..schemas.material_schemas import ProductBomItem, ProductBomLinkUpsert
 from ..schemas.spec_schemas import (
+    FlowchartCopyRequest,
     FlowchartReorderRequest,
+    FlowchartSourceSummary,
     FlowchartStepCreate,
     FlowchartStepRecord,
     FlowchartStepUpdate,
@@ -299,5 +301,30 @@ def api_reorder_flowchart_steps(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     return FlowchartController().reorder_steps(
+        model_code, payload, actor=current_user, request=request
+    )
+
+
+@router.get(
+    "/flowchart/sources",
+    response_model=List[FlowchartSourceSummary],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_flowchart_sources():
+    return FlowchartController().list_sources()
+
+
+@router.post(
+    "/products/{model_code}/flowchart/copy-from",
+    response_model=List[FlowchartStepRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_copy_flowchart_from_product(
+    model_code: str,
+    payload: FlowchartCopyRequest,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().copy_from_product(
         model_code, payload, actor=current_user, request=request
     )

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   Edit3,
   GitBranch,
   Image as ImageIcon,
@@ -17,16 +18,19 @@ import {
   Scissors,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Trash2,
   Upload,
   X,
   ZoomIn,
 } from "lucide-react";
 import {
+  copyFlowchartFromProduct,
   createFlowchartStep,
   deleteFlowchartStep,
   deleteFlowchartStepPhoto,
   getProductFlowchart,
+  listFlowchartSources,
   reorderFlowchartSteps,
   updateFlowchartStep,
   uploadFlowchartStepPhoto,
@@ -42,6 +46,16 @@ interface PartDef {
   badgeClass: string;
   headerClass: string;
   icon: "foam" | "outer" | "inner" | "bag" | "packing";
+}
+
+interface TemplateStep {
+  nodeType: FlowchartNodeType;
+  titleEn: string;
+  titleAr: string;
+  descEn: string;
+  descAr: string;
+  qcEn: string;
+  qcAr: string;
 }
 
 const STANDARD_PARTS: PartDef[] = [
@@ -130,6 +144,243 @@ const SHOE_PARTS: PartDef[] = [
   },
 ];
 
+const STARTER_TEMPLATES: Record<string, TemplateStep[]> = {
+  foam_injection: [
+    {
+      nodeType: "start",
+      titleEn: "Mold Cleaning, Waxing & Pre-Heat",
+      titleAr: "تنظيف القالب ووضع الشمع العازل والتسخين",
+      descEn: "Clean mold cavity, apply mold release agent & wax evenly, verify mold temperature.",
+      descAr: "تنظيف تجويف القالب ورش المادة العازلة والشمع والتأكد من درجة الحرارة.",
+      qcEn: "Clean cavity, zero residue",
+      qcAr: "قالب نظيف وخالٍ من الرواسب",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Chemical Mixing & Foam Injection",
+      titleAr: "خلط الكيماويات وحقن الفوم",
+      descEn: "Verify Isocyanate & Polyol batch lots and inject target raw weight into mold.",
+      descAr: "التأكد من تشغيلات الأيزو والبوليول وحقن الوزن المطلوب داخل القالب.",
+      qcEn: "Match spec Iso/Polyol ratio",
+      qcAr: "مطابقة نسبة الخلط والوزن الخام",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Curing, Demolding & Trimming",
+      titleAr: "التصلب والفك والتشذيب",
+      descEn: "Allow full curing time, demold gently, trim flash edges, and rest piece to stabilize.",
+      descAr: "ترك القطعة للتصلب الكامل ثم الفك وتنظيف الزوائد.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "qc_check",
+      titleEn: "Foam QC Inspection (Weight, Dimensions & Rebound)",
+      titleAr: "فحص جودة الفوم (الوزن والأبعاد والارتداد)",
+      descEn: "Inspect surface for voids/cracks, check net weight, dimensions, and rebound time.",
+      descAr: "فحص السطح ضد الفراغات أو التشققات وقياس الوزن والأبعاد وزمن الارتداد.",
+      qcEn: "Zero voids, within weight & dimension tolerance",
+      qcAr: "خالي من الفراغات ومطابق للوزن والأبعاد",
+    },
+    {
+      nodeType: "end",
+      titleEn: "Apply Piece Barcode & Release to Cover Line",
+      titleAr: "لصق باركود القطعة والتسليم لخط الكسوة",
+      descEn: "Scan Grade A barcode and transfer approved foam pieces to assembly.",
+      descAr: "طباعة ولصق باركود الفرز وتحويل القطع المقبولة للتلبيس.",
+      qcEn: "",
+      qcAr: "",
+    },
+  ],
+  outer_cover: [
+    {
+      nodeType: "start",
+      titleEn: "Fabric Inspection, Spreading & Cutting",
+      titleAr: "فحص القماش والفرد والقص",
+      descEn: "Check fabric color/shade and defects, spread layers, and cut according to pattern.",
+      descAr: "فحص درجة اللون وخلو القماش من العيوب ثم الفرد والقص طبقاً للباترون.",
+      qcEn: "No fabric tears, stains, or shade mismatch",
+      qcAr: "خالي من العيوب والبقع واختلاف اللون",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Overlock Sewing & Zipper Assembly",
+      titleAr: "الخياطة وتركيب السوستة والجرار",
+      descEn: "Sew cover panels, attach zipper & slider, and add elastic/velcro/clips if required.",
+      descAr: "تجميع أجزاء الكسوة وتركيب السوستة والجرار والأستك أو الكلبس إن وجد.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Sew HT Brand Label & Trimming",
+      titleAr: "تركيب ليبول HT وتنظيف الخيوط",
+      descEn: "Stitch HT Medical label in the designated seam and trim all loose threads.",
+      descAr: "تثبيت ليبول HT في موضعه المحدد وتنظيف جميع الخيوط الزائدة.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "qc_check",
+      titleEn: "Outer Cover QC Check",
+      titleAr: "فحص جودة الكسوة الخارجية",
+      descEn: "Test zipper smoothness, seam strength, label placement, and overall finish.",
+      descAr: "اختبار سلاسة السوستة ومتانة الغرز وموضع الليبول والنظافة العامة.",
+      qcEn: "Smooth zipper, tight seams, zero loose threads",
+      qcAr: "سوستة سلسة وغرز متماسكة بدون خيوط زائدة",
+    },
+  ],
+  inner_cover: [
+    {
+      nodeType: "start",
+      titleEn: "Inner Prasola Fabric Cutting",
+      titleAr: "قص قماش البراسولا الداخلي",
+      descEn: "Cut white Prasola inner cover panels to product pattern dimensions.",
+      descAr: "قص أجزاء الكسوة الداخلية من قماش البراسولا الأبيض حسب المقاس.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Overlock Stitching & Fitting",
+      titleAr: "خياطة الأوفرلوك والتلبيس",
+      descEn: "Stitch inner cover seams cleanly and fit smoothly over the foam piece.",
+      descAr: "تقفيل الكسوة الداخلية بالأوفرلوك وتلبيسها على قطعة الفوم.",
+      qcEn: "Clean seams, snug fit without wrinkling",
+      qcAr: "خياطة نظيفة وتلبيس محكم بدون كرمشة",
+    },
+  ],
+  bag_packing: [
+    {
+      nodeType: "start",
+      titleEn: "PVC & Lining Fabric Cutting",
+      titleAr: "قص المشمع PVC وقماش البطانة",
+      descEn: "Cut clear PVC009 panels and black 90g bag lining fabric to bag dimensions.",
+      descAr: "قص مشمع الشنط الكلير وقماش البطانة الأسود حسب مقاس الشنطة.",
+      qcEn: "Clear PVC free of scratches or creases",
+      qcAr: "مشمع شفاف خالي من الخدوش أو التكسير",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Attach Piping (BA), Handle (PA) & Bag Zipper",
+      titleAr: "تركيب بكر BA واليد PA وسوستة الشنطة",
+      descEn: "Sew piping around edges, reinforce PA handle straps, and install bag zipper.",
+      descAr: "خياطة البكر المحيطي وتثبيت اليد وتركيب سوستة الشنطة.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "qc_check",
+      titleEn: "Bag Seam & Handle Pull Test",
+      titleAr: "فحص خياطة الشنطة وقوة تحمل اليد",
+      descEn: "Verify handle stitching strength, zipper closure, and clean edges.",
+      descAr: "التأكد من متانة خياطة اليد وسلاسة السوستة ونظافة التقفيل.",
+      qcEn: "Handle holds load, zipper closes cleanly",
+      qcAr: "يد متماسكة وسوستة تعمل بسلاسة",
+    },
+  ],
+  packing: [
+    {
+      nodeType: "start",
+      titleEn: "Assemble Foam Core into Cover",
+      titleAr: "تجميع الفوم داخل الكسوة وإغلاق السوستة",
+      descEn: "Insert approved foam (with inner cover if applicable) into outer cover and align corners.",
+      descAr: "إدخال الفوم داخل الكسوة وضبط الزوايا وإغلاق السوستة.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Insert Brochure & Pack into Bag / Box",
+      titleAr: "وضع البروشور والتعبئة في الشنطة أو العلبة",
+      descEn: "Place product brochure facing outward and seal inside carry bag or product box.",
+      descAr: "وضع البروشور في الواجهة وإغلاق الشنطة أو العلبة بإحكام.",
+      qcEn: "Correct product brochure & clean packaging",
+      qcAr: "بروشور مطابق للموديل وعبوة نظيفة",
+    },
+    {
+      nodeType: "qc_check",
+      titleEn: "Final QC & Barcode Verification",
+      titleAr: "الفحص النهائي ومراجعة الباركود",
+      descEn: "Verify product label, model code, color, cleanliness, and GS1/piece barcode.",
+      descAr: "التأكد من كود الموديل واللون والنظافة والباركود قبل التقفيل.",
+      qcEn: "100% match to spec sheet",
+      qcAr: "مطابقة 100% لمواصفة المنتج",
+    },
+    {
+      nodeType: "end",
+      titleEn: "Master Carton Packing & Warehouse Release",
+      titleAr: "التعبئة في الكرتونة الرئيسية والتسليم للمخزن",
+      descEn: "Pack standard box quantity into master carton, print box label, and release.",
+      descAr: "تعبئة العدد القياسي في الكرتونة ولصق ليبل الكرتونة والتسليم للمخزن.",
+      qcEn: "",
+      qcAr: "",
+    },
+  ],
+  shoes_upper: [
+    {
+      nodeType: "start",
+      titleEn: "Leather & Lining Cutting",
+      titleAr: "قص الجلد والبطانة والإسفنج",
+      descEn: "Die-cut upper leather, lining fabric, and 7mm padding sponge per shoe size.",
+      descAr: "قص الجلد الخارجي وقماش البطانة والإسفنج حسب المقاس.",
+      qcEn: "Zero leather defects or cuts",
+      qcAr: "خالي من عيوب الجلد أو القطع",
+    },
+    {
+      nodeType: "process",
+      titleEn: "Upper Preparation & Skiving",
+      titleAr: "تجهيز الوجه وتخفيف الحواف",
+      descEn: "Prepare upper edges, bond lining & sponge padding, and mark stitch lines.",
+      descAr: "تجهيز حواف الوجه ولصق البطانة والإسفنج وتحديد خطوط الخياطة.",
+      qcEn: "",
+      qcAr: "",
+    },
+  ],
+  shoes_sole: [
+    {
+      nodeType: "start",
+      titleEn: "Insole & Sole Preparation",
+      titleAr: "تجهيز النعل والفرش الداخلي",
+      descEn: "Cut insole sheets (Bori/Bates), inspect outsole pair for defects, and clean with acetone.",
+      descAr: "قص الفرش الداخلي وفحص النعل وتنظيفه بالأسيتون.",
+      qcEn: "Matched left/right pair, zero cracks",
+      qcAr: "تطابق الفردتين وخلو النعل من التشققات",
+    },
+  ],
+  shoes_stitching: [
+    {
+      nodeType: "process",
+      titleEn: "Upper Stitching, Velcro & Hardware",
+      titleAr: "خياطة الوجه وتركيب الأسكوتش والحلقات",
+      descEn: "Stitch upper seams with heavy shoe thread, attach velcro straps, piping, and metal rings.",
+      descAr: "خياطة الوجه بخيط الأحذية وتركيب الأسكوتش والبكر والحلقات المعدنية.",
+      qcEn: "Even stitching, secure velcro & rings",
+      qcAr: "غرز منتظمة وتثبيت محكم للأسكوتش والحلقات",
+    },
+  ],
+  shoes_assembly: [
+    {
+      nodeType: "process",
+      titleEn: "Lasting, Adhesive Bonding & Pressing",
+      titleAr: "الشد على القالب واللصق والكبس",
+      descEn: "Apply polyurethane/red/white adhesives, bond upper to sole, press firmly, and apply matte finish.",
+      descAr: "وضع الكولة ولصق الوجه بالنعل والكبس والتشطيب بالفنش المط.",
+      qcEn: "",
+      qcAr: "",
+    },
+    {
+      nodeType: "qc_check",
+      titleEn: "Sole Bond & Finish Inspection",
+      titleAr: "فحص قوة اللصق والتشطيب النهائي",
+      descEn: "Check sole adhesion around entire perimeter, remove glue marks, verify symmetrical pair.",
+      descAr: "فحص ثبات اللصق على كامل المحيط وإزالة أي آثار كولة ومطابقة الفردتين.",
+      qcEn: "No sole gaps, clean matte finish",
+      qcAr: "بدون فتحات في النعل وتشطيب نظيف",
+    },
+  ],
+};
+
 const NODE_TYPE_META: Record<
   FlowchartNodeType,
   {
@@ -213,7 +464,22 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
   const parts = categorySlug === "shoes" ? SHOE_PARTS : STANDARD_PARTS;
   const [selectedPart, setSelectedPart] = useState<string>(parts[0].slug);
 
-  // Modal state for adding / editing a flowchart step
+  // Inline quick-add state per part
+  const [quickTitle, setQuickTitle] = useState<Record<string, string>>({});
+  const [quickQc, setQuickQc] = useState<Record<string, string>>({});
+  const [quickType, setQuickType] = useState<Record<string, FlowchartNodeType>>({});
+
+  // Drag-and-drop highlight state
+  const [dragStepId, setDragStepId] = useState<number | null>(null);
+
+  // Copy-from-product modal state
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [copySourceCode, setCopySourceCode] = useState("");
+  const [copyScope, setCopyScope] = useState<"part" | "all">("all");
+  const [copyReplace, setCopyReplace] = useState(false);
+  const [copyError, setCopyError] = useState("");
+
+  // Modal state for full add / edit step
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStep, setEditingStep] = useState<FlowchartStepRecord | null>(null);
   const [formPart, setFormPart] = useState<string>(parts[0].slug);
@@ -234,6 +500,17 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
     enabled: Boolean(modelCode),
   });
 
+  const { data: copySources = [] } = useQuery({
+    queryKey: ["specs", "flowchart", "sources"],
+    queryFn: listFlowchartSources,
+    enabled: copyModalOpen,
+  });
+
+  const availableCopySources = useMemo(
+    () => copySources.filter((s) => s.modelCode !== modelCode),
+    [copySources, modelCode]
+  );
+
   const stepsByPart = useMemo(() => {
     const map = new Map<string, FlowchartStepRecord[]>();
     for (const p of parts) {
@@ -252,7 +529,65 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["specs", "flowchart", modelCode] });
+    qc.invalidateQueries({ queryKey: ["specs", "flowchart", "sources"] });
   };
+
+  const quickAddMut = useMutation({
+    mutationFn: async ({
+      partSlug,
+      title,
+      nodeType,
+      qcCriteria,
+    }: {
+      partSlug: string;
+      title: string;
+      nodeType: FlowchartNodeType;
+      qcCriteria: string;
+    }) =>
+      createFlowchartStep(modelCode, {
+        partSlug,
+        title: title.trim(),
+        description: "",
+        nodeType,
+        qcCriteria: qcCriteria.trim(),
+      }),
+    onSuccess: (_, vars) => {
+      setQuickTitle((prev) => ({ ...prev, [vars.partSlug]: "" }));
+      setQuickQc((prev) => ({ ...prev, [vars.partSlug]: "" }));
+      invalidate();
+    },
+  });
+
+  const applyTemplateMut = useMutation({
+    mutationFn: async (partSlug: string) => {
+      const tpl = STARTER_TEMPLATES[partSlug] || [];
+      for (const item of tpl) {
+        await createFlowchartStep(modelCode, {
+          partSlug,
+          title: item.titleAr,
+          description: item.descAr,
+          nodeType: item.nodeType,
+          qcCriteria: item.qcAr,
+        });
+      }
+    },
+    onSuccess: invalidate,
+  });
+
+  const copyFromMut = useMutation({
+    mutationFn: () =>
+      copyFlowchartFromProduct(modelCode, {
+        sourceModelCode: copySourceCode,
+        partSlug: copyScope === "part" && selectedPart !== "all" ? selectedPart : null,
+        replaceExisting: copyReplace,
+      }),
+    onSuccess: () => {
+      invalidate();
+      setCopyModalOpen(false);
+      setCopyError("");
+    },
+    onError: (err) => setCopyError(err instanceof Error ? err.message : "Copy failed"),
+  });
 
   const saveStepMut = useMutation({
     mutationFn: async () => {
@@ -315,9 +650,10 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
   });
 
   function openCreateModal(partSlug: string) {
+    const resolvedPart = partSlug === "all" ? parts[0].slug : partSlug;
     setEditingStep(null);
-    setFormPart(partSlug === "all" ? parts[0].slug : partSlug);
-    const currentList = stepsByPart.get(partSlug === "all" ? parts[0].slug : partSlug) || [];
+    setFormPart(resolvedPart);
+    const currentList = stepsByPart.get(resolvedPart) || [];
     setFormNodeType(currentList.length === 0 ? "start" : "process");
     setFormTitle("");
     setFormDesc("");
@@ -360,6 +696,30 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
     reorderMut.mutate({ partSlug, stepIds: ids });
   }
 
+  function handleStepDrop(e: DragEvent<HTMLDivElement>, stepId: number) {
+    e.preventDefault();
+    setDragStepId(null);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      uploadPhotoMut.mutate({ stepId, file });
+    }
+  }
+
+  function handleStepPaste(e: ClipboardEvent<HTMLDivElement>, stepId: number) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          uploadPhotoMut.mutate({ stepId, file });
+          break;
+        }
+      }
+    }
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError("");
@@ -370,7 +730,7 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
 
   return (
     <div className="space-y-5">
-      {/* Header + Add Step Button */}
+      {/* Header + Quick Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
@@ -383,20 +743,36 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
             {isAr
-              ? "أنشئ خطوات التشغيل والفحص لكل جزء من المنتج مع إمكانية إرفاق صور توضيحية لكل خطوة."
-              : "Build visual step-by-step work & inspection flows for each product part with reference photos."}
+              ? "أضف خطوات سريعاً من الأسفل، أو استخدم القالب الجاهز، أو اسحب صورة (أو Ctrl+V) مباشرة على أي خطوة."
+              : "Type below to quick-add steps, load a 1-click template, or drag & drop / paste (Ctrl+V) a photo onto any step."}
           </p>
         </div>
 
         <Can permission="specs:manage">
-          <button
-            type="button"
-            onClick={() => openCreateModal(selectedPart)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition no-print"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? "إضافة خطوة" : "Add Flowchart Step"}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => {
+                setCopyError("");
+                setCopySourceCode("");
+                setCopyScope(selectedPart === "all" ? "all" : "part");
+                setCopyReplace(false);
+                setCopyModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{isAr ? "نسخ من منتج آخر" : "Copy From Product"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateModal(selectedPart)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isAr ? "خطوة تفصيلية" : "Detailed Step"}</span>
+            </button>
+          </div>
         </Can>
       </div>
 
@@ -458,6 +834,12 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
         <div className="space-y-6">
           {visibleParts.map((part) => {
             const steps = stepsByPart.get(part.slug) || [];
+            const hasTemplate = Boolean(STARTER_TEMPLATES[part.slug]?.length);
+            const curTitle = quickTitle[part.slug] || "";
+            const curQc = quickQc[part.slug] || "";
+            const curType: FlowchartNodeType =
+              quickType[part.slug] || (steps.length === 0 ? "start" : "process");
+
             return (
               <div
                 key={part.slug}
@@ -471,53 +853,81 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                     {renderPartIcon(part.icon)}
                     <span>{isAr ? part.labelAr : part.labelEn}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white/60 border border-current/20">
-                      {steps.length} {isAr ? "خطوة" : steps.length === 1 ? "step" : "steps"}
-                    </span>
-                    <Can permission="specs:manage">
-                      <button
-                        type="button"
-                        onClick={() => openCreateModal(part.slug)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:opacity-90 transition no-print"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>{isAr ? "خطوة جديدة" : "Add Step"}</span>
-                      </button>
-                    </Can>
-                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white/60 border border-current/20">
+                    {steps.length} {isAr ? "خطوة" : steps.length === 1 ? "step" : "steps"}
+                  </span>
                 </div>
 
                 {/* Visual Vertical Flow */}
-                <div className="p-4 sm:p-5 bg-slate-50/50">
+                <div className="p-4 sm:p-5 bg-slate-50/50 space-y-4">
                   {steps.length === 0 ? (
-                    <div className="py-8 px-4 rounded-xl border border-dashed border-slate-300 bg-white text-center space-y-2.5">
+                    <div className="py-7 px-4 rounded-xl border border-dashed border-slate-300 bg-white text-center space-y-3">
                       <GitBranch className="w-7 h-7 mx-auto text-slate-400 opacity-60" />
                       <div className="text-xs font-semibold text-slate-600">
                         {isAr
-                          ? `لا توجد خطوات مضافة لجزء "${part.labelAr}" بعد.`
-                          : `No flowchart steps created for "${part.labelEn}" yet.`}
+                          ? `لا توجد خطوات لجزء "${part.labelAr}" بعد — ابدأ بقالب جاهز أو أضف خطوة بالأسفل.`
+                          : `No steps for "${part.labelEn}" yet — load the standard template or type a step below.`}
                       </div>
                       <Can permission="specs:manage">
-                        <button
-                          type="button"
-                          onClick={() => openCreateModal(part.slug)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>{isAr ? "إنشاء أول خطوة" : "Create First Step"}</span>
-                        </button>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {hasTemplate && (
+                            <button
+                              type="button"
+                              disabled={applyTemplateMut.isPending}
+                              onClick={() => applyTemplateMut.mutate(part.slug)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>
+                                {applyTemplateMut.isPending
+                                  ? isAr
+                                    ? "جارٍ إنشاء القالب..."
+                                    : "Creating..."
+                                  : isAr
+                                  ? "إنشاء القالب القياسي (نقرة واحدة)"
+                                  : "Use Standard Flow (1-Click)"}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCopyError("");
+                              setCopySourceCode("");
+                              setCopyScope("part");
+                              setCopyReplace(false);
+                              setCopyModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{isAr ? "نسخ من منتج آخر" : "Copy From Product"}</span>
+                          </button>
+                        </div>
                       </Can>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center">
                       {steps.map((step, idx) => {
                         const nMeta = NODE_TYPE_META[step.nodeType] || NODE_TYPE_META.process;
+                        const isDraggingOver = dragStepId === step.id;
                         return (
                           <div key={step.id} className="w-full max-w-2xl flex flex-col items-center">
-                            {/* Flowchart Node Card */}
+                            {/* Flowchart Node Card (supports Drag & Drop + Paste Photo) */}
                             <div
-                              className={`w-full rounded-2xl bg-white border-2 ${nMeta.borderClass} shadow-xs overflow-hidden transition`}
+                              tabIndex={0}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setDragStepId(step.id);
+                              }}
+                              onDragLeave={() => setDragStepId((cur) => (cur === step.id ? null : cur))}
+                              onDrop={(e) => handleStepDrop(e, step.id)}
+                              onPaste={(e) => handleStepPaste(e, step.id)}
+                              className={`w-full rounded-2xl bg-white border-2 shadow-xs overflow-hidden transition outline-none focus:ring-2 focus:ring-indigo-400/50 ${
+                                isDraggingOver
+                                  ? "border-indigo-500 ring-4 ring-indigo-500/20"
+                                  : nMeta.borderClass
+                              }`}
                             >
                               <div className="p-4 flex flex-col sm:flex-row gap-4">
                                 {/* Left / Main Info */}
@@ -532,14 +942,19 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                                       {renderNodeIcon(step.nodeType)}
                                       <span>{isAr ? nMeta.labelAr : nMeta.labelEn}</span>
                                     </span>
+                                    {isDraggingOver && (
+                                      <span className="text-[11px] font-bold text-indigo-600">
+                                        {isAr ? "أفلت الصورة هنا..." : "Drop photo to attach..."}
+                                      </span>
+                                    )}
                                   </div>
 
-                                  <h4 className="font-extrabold text-sm text-slate-900">
+                                  <h4 className="font-extrabold text-sm text-slate-900" dir="auto">
                                     {step.title}
                                   </h4>
 
                                   {step.description && (
-                                    <p className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed">
+                                    <p className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed" dir="auto">
                                       {step.description}
                                     </p>
                                   )}
@@ -550,7 +965,7 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                                         <ClipboardCheck className="w-3.5 h-3.5" />
                                         <span>{isAr ? "معيار الفحص (QC)" : "QC Inspection Criteria"}</span>
                                       </div>
-                                      <div className="font-semibold whitespace-pre-wrap">
+                                      <div className="font-semibold whitespace-pre-wrap" dir="auto">
                                         {step.qcCriteria}
                                       </div>
                                     </div>
@@ -594,11 +1009,12 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                                     </div>
                                   ) : (
                                     <Can permission="specs:manage">
-                                      <label className="aspect-[4/3] rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:border-indigo-400 flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-indigo-600 cursor-pointer transition no-print">
+                                      <label className="aspect-[4/3] rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:border-indigo-400 flex flex-col items-center justify-center gap-1 px-2 text-center text-slate-500 hover:text-indigo-600 cursor-pointer transition no-print">
                                         <Camera className="w-5 h-5" />
                                         <span className="text-[11px] font-bold">
-                                          {isAr ? "إضافة صورة" : "Add Photo"}
+                                          {isAr ? "اضغط أو اسحب صورة" : "Click / Drop Photo"}
                                         </span>
+                                        <span className="text-[10px] opacity-70">Ctrl+V</span>
                                         <input
                                           type="file"
                                           accept="image/jpeg,image/png,image/webp"
@@ -692,6 +1108,69 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                       })}
                     </div>
                   )}
+
+                  {/* Inline Quick-Add Bar (Zero-Modal Fast Creation) */}
+                  <Can permission="specs:manage">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!curTitle.trim()) return;
+                        quickAddMut.mutate({
+                          partSlug: part.slug,
+                          title: curTitle,
+                          nodeType: curType,
+                          qcCriteria: curQc,
+                        });
+                      }}
+                      className="max-w-2xl mx-auto p-3 rounded-2xl bg-white border border-slate-200 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-2 no-print"
+                    >
+                      <select
+                        value={curType}
+                        onChange={(e) =>
+                          setQuickType((prev) => ({
+                            ...prev,
+                            [part.slug]: e.target.value as FlowchartNodeType,
+                          }))
+                        }
+                        className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold shrink-0"
+                      >
+                        {(Object.keys(NODE_TYPE_META) as FlowchartNodeType[]).map((nt) => (
+                          <option key={nt} value={nt}>
+                            {isAr ? NODE_TYPE_META[nt].labelAr : NODE_TYPE_META[nt].labelEn}
+                          </option>
+                        ))}
+                      </select>
+
+                      <input
+                        dir="auto"
+                        value={curTitle}
+                        onChange={(e) =>
+                          setQuickTitle((prev) => ({ ...prev, [part.slug]: e.target.value }))
+                        }
+                        placeholder="اكتب عنوان الخطوة واضغط Enter للإضافة السريعة..."
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+
+                      <input
+                        dir="auto"
+                        value={curQc}
+                        onChange={(e) =>
+                          setQuickQc((prev) => ({ ...prev, [part.slug]: e.target.value }))
+                        }
+                        placeholder="معيار الفحص QC (اختياري)"
+                        className="sm:w-44 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+
+                      <button
+                        type="submit"
+                        disabled={!curTitle.trim() || quickAddMut.isPending}
+                        className="inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 disabled:opacity-40 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{isAr ? "إضافة" : "Add"}</span>
+                      </button>
+                    </form>
+                  </Can>
                 </div>
               </div>
             );
@@ -699,7 +1178,134 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
         </div>
       )}
 
-      {/* Create / Edit Step Modal */}
+      {/* Copy From Another Product Modal */}
+      {copyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-extrabold text-sm text-slate-900">
+                <Copy className="w-4 h-4 text-indigo-600" />
+                <span>{isAr ? "نسخ خريطة من منتج آخر" : "Copy Flowchart From Product"}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCopyModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {copyError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {copyError}
+                </div>
+              )}
+
+              {availableCopySources.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-center">
+                  {isAr
+                    ? "لا توجد منتجات أخرى بها خرائط تصنيع بعد. أنشئ خريطة لأول منتج ثم انسخها لباقي المنتجات بنقرة واحدة."
+                    : "No other products have flowcharts yet. Create one product's flowchart first, then copy it across similar models in 1 click."}
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {isAr ? "اختر المنتج المصدر" : "Select Source Product"}
+                    </label>
+                    <select
+                      value={copySourceCode}
+                      onChange={(e) => setCopySourceCode(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                    >
+                      <option value="">
+                        {isAr ? "-- اختر منتج --" : "-- Choose a product --"}
+                      </option>
+                      {availableCopySources.map((src) => (
+                        <option key={src.modelCode} value={src.modelCode}>
+                          {src.modelCode} — {isAr && src.nameAr ? src.nameAr : src.nameEn} ({src.totalSteps}{" "}
+                          {isAr ? "خطوة" : "steps"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {selectedPart !== "all" && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCopyScope("part")}
+                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
+                          copyScope === "part"
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {isAr ? "هذا الجزء فقط" : "Current Part Only"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCopyScope("all")}
+                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
+                          copyScope === "all"
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {isAr ? "كل أجزاء المنتج" : "All Parts"}
+                      </button>
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={copyReplace}
+                      onChange={(e) => setCopyReplace(e.target.checked)}
+                      className="rounded"
+                    />
+                    <span>
+                      {isAr
+                        ? "استبدال الخطوات الحالية بدلاً من الإضافة عليها"
+                        : "Replace existing steps instead of appending"}
+                    </span>
+                  </label>
+                </>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setCopyModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                >
+                  {isAr ? "إلغاء" : "Cancel"}
+                </button>
+                {availableCopySources.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={!copySourceCode || copyFromMut.isPending}
+                    onClick={() => copyFromMut.mutate()}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {copyFromMut.isPending
+                      ? isAr
+                        ? "جارٍ النسخ..."
+                        : "Copying..."
+                      : isAr
+                      ? "نسخ الخريطة"
+                      : "Copy Flowchart"}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create / Edit Detailed Step Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 no-print">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
@@ -710,8 +1316,8 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                     ? "تعديل خطوة في الخريطة"
                     : "Edit Flowchart Step"
                   : isAr
-                  ? "إضافة خطوة جديدة للخريطة"
-                  : "Add Flowchart Step"}
+                  ? "إضافة خطوة تفصيلية"
+                  : "Add Detailed Flowchart Step"}
               </h3>
               <button
                 type="button"

@@ -159,6 +159,20 @@ class FlowchartReorderRequest(BaseModel):
     stepIds: List[int] = Field(..., min_length=1)
 
 
+class FlowchartCopyRequest(BaseModel):
+    sourceModelCode: str = Field(..., min_length=2, max_length=32)
+    partSlug: Optional[str] = Field(None, min_length=2, max_length=64, pattern=r"^[a-z0-9_-]+$")
+    replaceExisting: bool = False
+
+
+class FlowchartSourceSummary(BaseModel):
+    modelCode: str
+    nameEn: str
+    nameAr: str = ""
+    totalSteps: int
+    parts: List[str] = Field(default_factory=list)
+
+
 class SpecImportSummary(BaseModel):
     categorySlug: str
     modelsCreated: int = 0

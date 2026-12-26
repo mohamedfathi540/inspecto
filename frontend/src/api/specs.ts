@@ -1,5 +1,6 @@
 import { apiClient } from "./client";
 import type {
+  FlowchartSourceSummary,
   FlowchartStepPayload,
   FlowchartStepRecord,
   ProductBomItem,
@@ -184,6 +185,26 @@ export async function reorderFlowchartSteps(
   const res = await apiClient.put<FlowchartStepRecord[]>(
     `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/reorder`,
     { partSlug, stepIds }
+  );
+  return res.data;
+}
+
+export async function listFlowchartSources(): Promise<FlowchartSourceSummary[]> {
+  const res = await apiClient.get<FlowchartSourceSummary[]>("/v1/specs/flowchart/sources");
+  return res.data;
+}
+
+export async function copyFlowchartFromProduct(
+  targetModelCode: string,
+  payload: {
+    sourceModelCode: string;
+    partSlug?: string | null;
+    replaceExisting?: boolean;
+  }
+): Promise<FlowchartStepRecord[]> {
+  const res = await apiClient.post<FlowchartStepRecord[]>(
+    `/v1/specs/products/${encodeURIComponent(targetModelCode)}/flowchart/copy-from`,
+    payload
   );
   return res.data;
 }
