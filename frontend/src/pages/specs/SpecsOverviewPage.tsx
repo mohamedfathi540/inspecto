@@ -282,7 +282,17 @@ export function SpecsOverviewPage() {
                 <span className="absolute top-2.5 start-2.5 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-xs font-extrabold tracking-wide">
                   {p.code}
                 </span>
-                <span className="absolute top-2.5 end-2.5 px-2 py-0.5 rounded-lg bg-white/90 text-indigo-700 text-[11px] font-bold border border-indigo-100">
+                <span
+                  className={`absolute top-2.5 end-2.5 px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-white shadow-sm ${
+                    p.material === "Memory Foam"
+                      ? "bg-indigo-600"
+                      : p.material === "GEL"
+                      ? "bg-cyan-600"
+                      : p.material === "Micro Fiber"
+                      ? "bg-emerald-600"
+                      : "bg-blue-600"
+                  }`}
+                >
                   {p.material}
                 </span>
               </div>
