@@ -21,6 +21,13 @@ def _clean_brand(raw: str) -> str:
     return b
 
 
+def _clean_doc_type(raw: Optional[str]) -> str:
+    d = (raw or "brochure").strip().lower()
+    if d not in ("brochure", "box"):
+        raise ValueError("docType must be 'brochure' or 'box'")
+    return d
+
+
 def _media_url(file_path: Optional[str]) -> Optional[str]:
     if not file_path:
         return None
@@ -29,10 +36,12 @@ def _media_url(file_path: Optional[str]) -> Optional[str]:
 
 
 def _row_to_brochure(row: sqlite3.Row) -> Dict[str, Any]:
+    keys = row.keys()
     return {
         "id": int(row["id"]),
         "modelCode": row["model_code"],
         "brand": row["brand"],
+        "docType": (row["doc_type"] if "doc_type" in keys and row["doc_type"] else "brochure"),
         "version": int(row["version"]),
         "isCurrent": bool(row["is_current"]),
         "viewPdfUrl": _media_url(row["view_pdf_path"]) or "",
@@ -63,43 +72,47 @@ class BrochureModel:
         return row is not None
 
     def list_for_product(
-        self, model_code: str, brand: Optional[str] = None
+        self,
+        model_code: str,
+        brand: Optional[str] = None,
+        doc_type: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         clean = _clean_model_code(model_code)
-        conn = get_conn()
+        clauses = ["model_code = ?"]
+        params: List[Any] = [clean]
         if brand:
-            b = _clean_brand(brand)
-            rows = conn.execute(
-                """
-                SELECT * FROM product_brochures
-                WHERE model_code = ? AND brand = ?
-                ORDER BY is_current DESC, version DESC, id DESC
-                """,
-                (clean, b),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT * FROM product_brochures
-                WHERE model_code = ?
-                ORDER BY brand ASC, is_current DESC, version DESC, id DESC
-                """,
-                (clean,),
-            ).fetchall()
+            clauses.append("brand = ?")
+            params.append(_clean_brand(brand))
+        if doc_type:
+            clauses.append("COALESCE(doc_type, 'brochure') = ?")
+            params.append(_clean_doc_type(doc_type))
+        conn = get_conn()
+        rows = conn.execute(
+            f"""
+            SELECT * FROM product_brochures
+            WHERE {' AND '.join(clauses)}
+            ORDER BY doc_type ASC, brand ASC, is_current DESC, version DESC, id DESC
+            """,
+            params,
+        ).fetchall()
         conn.close()
         return [_row_to_brochure(r) for r in rows]
 
-    def has_current_sha(self, model_code: str, brand: str, sha256_hex: str) -> bool:
+    def has_current_sha(
+        self, model_code: str, brand: str, sha256_hex: str, doc_type: str = "brochure"
+    ) -> bool:
         clean = _clean_model_code(model_code)
         b = _clean_brand(brand)
+        d = _clean_doc_type(doc_type)
         conn = get_conn()
         row = conn.execute(
             """
             SELECT 1 FROM product_brochures
-            WHERE model_code = ? AND brand = ? AND is_current = 1 AND sha256 = ?
+            WHERE model_code = ? AND brand = ? AND COALESCE(doc_type, 'brochure') = ?
+              AND is_current = 1 AND sha256 = ?
             LIMIT 1
             """,
-            (clean, b, sha256_hex),
+            (clean, b, d, sha256_hex),
         ).fetchone()
         conn.close()
         return row is not None
@@ -109,6 +122,7 @@ class BrochureModel:
         model_code: str,
         *,
         brand: str,
+        doc_type: str = "brochure",
         view_pdf_path: str,
         original_pdf_path: Optional[str],
         preview_path: Optional[str],
@@ -123,14 +137,18 @@ class BrochureModel:
         """Insert new current version and return {'brochure': ..., 'prunedOriginals': [...]} (Option B)."""
         clean = _clean_model_code(model_code)
         b = _clean_brand(brand)
+        d = _clean_doc_type(doc_type)
         now_iso = datetime.now(timezone.utc).isoformat()
         conn = get_conn()
         pruned_candidates: List[str] = []
         try:
             cur = conn.cursor()
             max_ver = cur.execute(
-                "SELECT COALESCE(MAX(version), 0) FROM product_brochures WHERE model_code = ? AND brand = ?",
-                (clean, b),
+                """
+                SELECT COALESCE(MAX(version), 0) FROM product_brochures
+                WHERE model_code = ? AND brand = ? AND COALESCE(doc_type, 'brochure') = ?
+                """,
+                (clean, b, d),
             ).fetchone()[0]
             next_ver = int(max_ver) + 1
 
@@ -138,9 +156,9 @@ class BrochureModel:
             prev_rows = cur.execute(
                 """
                 SELECT id, original_pdf_path FROM product_brochures
-                WHERE model_code = ? AND brand = ? AND is_current = 1
+                WHERE model_code = ? AND brand = ? AND COALESCE(doc_type, 'brochure') = ? AND is_current = 1
                 """,
-                (clean, b),
+                (clean, b, d),
             ).fetchall()
             for pr in prev_rows:
                 if pr["original_pdf_path"]:
@@ -150,24 +168,25 @@ class BrochureModel:
                 """
                 UPDATE product_brochures
                 SET is_current = 0, original_pdf_path = NULL
-                WHERE model_code = ? AND brand = ? AND is_current = 1
+                WHERE model_code = ? AND brand = ? AND COALESCE(doc_type, 'brochure') = ? AND is_current = 1
                 """,
-                (clean, b),
+                (clean, b, d),
             )
 
             cur.execute(
                 """
                 INSERT INTO product_brochures (
-                    model_code, brand, version, is_current,
+                    model_code, brand, doc_type, version, is_current,
                     view_pdf_path, original_pdf_path, preview_path,
                     original_filename, view_size_bytes, original_size_bytes,
                     page_count, sha256, change_notes, uploaded_by, created_at
                 )
-                VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     clean,
                     b,
+                    d,
                     next_ver,
                     view_pdf_path,
                     original_pdf_path,
@@ -215,9 +234,10 @@ class BrochureModel:
             if not target:
                 return None
             brand = target["brand"]
+            doc_type = target["doc_type"] if "doc_type" in target.keys() and target["doc_type"] else "brochure"
             cur.execute(
-                "UPDATE product_brochures SET is_current = 0 WHERE model_code = ? AND brand = ?",
-                (clean, brand),
+                "UPDATE product_brochures SET is_current = 0 WHERE model_code = ? AND brand = ? AND COALESCE(doc_type, 'brochure') = ?",
+                (clean, brand, doc_type),
             )
             cur.execute(
                 "UPDATE product_brochures SET is_current = 1 WHERE id = ?",
@@ -247,6 +267,7 @@ class BrochureModel:
                 return None
 
             brand = target["brand"]
+            doc_type = target["doc_type"] if "doc_type" in target.keys() and target["doc_type"] else "brochure"
             was_current = bool(target["is_current"])
             paths_to_check = [
                 ("view_pdf_path", target["view_pdf_path"]),
@@ -260,10 +281,10 @@ class BrochureModel:
                 latest = cur.execute(
                     """
                     SELECT id FROM product_brochures
-                    WHERE model_code = ? AND brand = ?
+                    WHERE model_code = ? AND brand = ? AND COALESCE(doc_type, 'brochure') = ?
                     ORDER BY version DESC, id DESC LIMIT 1
                     """,
-                    (clean, brand),
+                    (clean, brand, doc_type),
                 ).fetchone()
                 if latest:
                     cur.execute(

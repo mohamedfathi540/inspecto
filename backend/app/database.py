@@ -366,6 +366,7 @@ def init_db() -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
             brand TEXT NOT NULL,
+            doc_type TEXT NOT NULL DEFAULT 'brochure',
             version INTEGER NOT NULL DEFAULT 1,
             is_current INTEGER NOT NULL DEFAULT 1,
             view_pdf_path TEXT NOT NULL,
@@ -402,6 +403,7 @@ def init_db() -> None:
     _ensure_column(cur, "raw_materials", "is_active", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "raw_materials", "updated_at", "TEXT DEFAULT ''")
     _ensure_column(cur, "product_photos", "sha256", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "product_brochures", "doc_type", "TEXT NOT NULL DEFAULT 'brochure'")
     _ensure_column(cur, "product_specifications", "bag_type", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "product_specifications", "bag_dimensions_cm", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "product_specifications", "bag_material", "TEXT NOT NULL DEFAULT ''")

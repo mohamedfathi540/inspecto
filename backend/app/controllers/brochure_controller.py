@@ -44,13 +44,16 @@ class BrochureController:
         self.repo = BrochureModel.create_instance()
 
     def list_brochures(
-        self, model_code: str, brand: Optional[str] = None
+        self,
+        model_code: str,
+        brand: Optional[str] = None,
+        doc_type: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         clean = _sanitize_model_code(model_code)
         if not self.repo.product_exists(clean):
             raise HTTPException(status_code=404, detail=f"Product {clean} not found")
         try:
-            return self.repo.list_for_product(clean, brand=brand)
+            return self.repo.list_for_product(clean, brand=brand, doc_type=doc_type)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
@@ -60,6 +63,7 @@ class BrochureController:
         file: UploadFile,
         *,
         brand: str,
+        doc_type: str = "brochure",
         change_notes: str = "",
         actor: Dict[str, Any],
         request: Optional[Request] = None,
@@ -71,6 +75,10 @@ class BrochureController:
         clean_brand = (brand or "").strip().upper()
         if clean_brand not in ("HT", "MAX"):
             raise HTTPException(status_code=400, detail="Brand must be 'HT' or 'MAX'")
+
+        clean_doc_type = (doc_type or "brochure").strip().lower()
+        if clean_doc_type not in ("brochure", "box"):
+            raise HTTPException(status_code=400, detail="docType must be 'brochure' or 'box'")
 
         filename = (file.filename or "brochure.pdf").strip()
         if not filename.lower().endswith(".pdf"):
@@ -110,6 +118,7 @@ class BrochureController:
             res = self.repo.add_version(
                 clean,
                 brand=clean_brand,
+                doc_type=clean_doc_type,
                 view_pdf_path=processed["view_pdf_path"],
                 original_pdf_path=processed["original_pdf_path"],
                 preview_path=processed["preview_path"],

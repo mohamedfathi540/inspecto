@@ -86,8 +86,13 @@ def process_brochure_pdf(
     """Validate, hash, deduplicate, and generate preview + viewing PDF + stored print original."""
     with src_pdf_path.open("rb") as f:
         header = f.read(5)
-    if header != b"%PDF-":
-        raise ValueError("Invalid PDF file (missing %PDF- header)")
+        if header != b"%PDF-":
+            raise ValueError("Invalid PDF file (missing %PDF- header)")
+        sz = src_pdf_path.stat().st_size
+        f.seek(max(0, sz - 2048))
+        tail = f.read()
+        if b"%%EOF" not in tail:
+            raise ValueError("Truncated or incomplete PDF file (missing %%EOF marker)")
 
     sha256_hex = compute_file_sha256(src_pdf_path)
     original_size = src_pdf_path.stat().st_size

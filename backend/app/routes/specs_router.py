@@ -341,8 +341,9 @@ def api_copy_flowchart_from_product(
 def api_list_product_brochures(
     model_code: str,
     brand: Optional[str] = Query(None),
+    docType: Optional[str] = Query(None),
 ):
-    return BrochureController().list_brochures(model_code, brand=brand)
+    return BrochureController().list_brochures(model_code, brand=brand, doc_type=docType)
 
 
 @router.post(
@@ -355,6 +356,7 @@ async def api_upload_product_brochure(
     model_code: str,
     request: Request,
     brand: str = Form(...),
+    docType: str = Form("brochure"),
     changeNotes: str = Form(""),
     file: UploadFile = File(...),
     current_user: Dict[str, Any] = Depends(get_current_user),
@@ -363,6 +365,7 @@ async def api_upload_product_brochure(
         model_code,
         file,
         brand=brand,
+        doc_type=docType,
         change_notes=changeNotes,
         actor=current_user,
         request=request,

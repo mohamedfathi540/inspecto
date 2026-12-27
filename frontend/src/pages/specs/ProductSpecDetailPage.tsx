@@ -610,7 +610,7 @@ export function ProductSpecDetailPage() {
                 ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
                 ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
                 ["flowchart", "Flowchart", "خريطة التصنيع"],
-                ["brochures", "Brochures (HT / MAX)", "البروشورات (HT / MAX)"],
+                ["brochures", "Brochures & Boxes", "البروشورات والكراتين"],
               ] as const
             ).map(([key, en, ar]) => (
               <button

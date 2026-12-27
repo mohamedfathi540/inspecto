@@ -175,12 +175,14 @@ class FlowchartSourceSummary(BaseModel):
 
 
 BrochureBrand = Literal["HT", "MAX"]
+BrochureDocType = Literal["brochure", "box"]
 
 
 class ProductBrochureRecord(BaseModel):
     id: int
     modelCode: str
     brand: BrochureBrand
+    docType: BrochureDocType = "brochure"
     version: int
     isCurrent: bool = True
     viewPdfUrl: str

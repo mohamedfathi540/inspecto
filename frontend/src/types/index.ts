@@ -169,11 +169,13 @@ export interface FlowchartSourceSummary {
 }
 
 export type BrochureBrand = "HT" | "MAX";
+export type BrochureDocType = "brochure" | "box";
 
 export interface ProductBrochureRecord {
   id: number;
   modelCode: string;
   brand: BrochureBrand;
+  docType: BrochureDocType;
   version: number;
   isCurrent: boolean;
   viewPdfUrl: string;

@@ -1,6 +1,7 @@
 import { apiClient } from "./client";
 import type {
   BrochureBrand,
+  BrochureDocType,
   FlowchartSourceSummary,
   FlowchartStepPayload,
   FlowchartStepRecord,
@@ -214,11 +215,12 @@ export async function copyFlowchartFromProduct(
 // -------------------- Versioned Brand Brochures (HT & MAX) --------------------
 export async function getProductBrochures(
   modelCode: string,
-  brand?: BrochureBrand
+  brand?: BrochureBrand,
+  docType?: BrochureDocType
 ): Promise<ProductBrochureRecord[]> {
   const res = await apiClient.get<ProductBrochureRecord[]>(
     `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures`,
-    { params: brand ? { brand } : undefined }
+    { params: { ...(brand ? { brand } : {}), ...(docType ? { docType } : {}) } }
   );
   return res.data;
 }
@@ -228,10 +230,12 @@ export async function uploadProductBrochure(
   brand: BrochureBrand,
   file: File,
   changeNotes = "",
-  onProgress?: (info: { loaded: number; total: number; percent: number }) => void
+  onProgress?: (info: { loaded: number; total: number; percent: number }) => void,
+  docType: BrochureDocType = "brochure"
 ): Promise<ProductBrochureRecord> {
   const form = new FormData();
   form.append("brand", brand);
+  form.append("docType", docType);
   form.append("changeNotes", changeNotes);
   form.append("file", file);
   const res = await apiClient.post<ProductBrochureRecord>(

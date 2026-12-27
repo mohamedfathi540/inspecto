@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   History,
+  Package,
   RotateCcw,
   Trash2,
   Upload,
@@ -23,7 +24,7 @@ import {
 } from "@/api/specs";
 import { Can } from "@/components/auth/Can";
 import { useAuthStore } from "@/stores/authStore";
-import type { BrochureBrand, ProductBrochureRecord } from "@/types";
+import type { BrochureBrand, BrochureDocType, ProductBrochureRecord } from "@/types";
 
 const BRAND_META: Record<
   BrochureBrand,
@@ -62,6 +63,7 @@ export function ProductBrochuresTab({ modelCode }: Props) {
   const isAr = useAuthStore((s) => s.locale === "ar");
   const qc = useQueryClient();
 
+  const [activeDocType, setActiveDocType] = useState<BrochureDocType>("brochure");
   const [notesByBrand, setNotesByBrand] = useState<Record<BrochureBrand, string>>({
     HT: "",
     MAX: "",
@@ -88,12 +90,24 @@ export function ProductBrochuresTab({ modelCode }: Props) {
     enabled: Boolean(modelCode),
   });
 
+  const docCounts = useMemo(() => {
+    let brochure = 0;
+    let box = 0;
+    for (const b of brochures) {
+      if (!b.isCurrent) continue;
+      if ((b.docType || "brochure") === "box") box += 1;
+      else brochure += 1;
+    }
+    return { brochure, box };
+  }, [brochures]);
+
   const byBrand = useMemo(() => {
     const res: Record<BrochureBrand, { current: ProductBrochureRecord | null; history: ProductBrochureRecord[] }> = {
       HT: { current: null, history: [] },
       MAX: { current: null, history: [] },
     };
     for (const b of brochures) {
+      if ((b.docType || "brochure") !== activeDocType) continue;
       const bucket = res[b.brand];
       if (!bucket) continue;
       if (b.isCurrent && !bucket.current) {
@@ -103,7 +117,7 @@ export function ProductBrochuresTab({ modelCode }: Props) {
       }
     }
     return res;
-  }, [brochures]);
+  }, [brochures, activeDocType]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["specs", "brochures", modelCode] });
@@ -118,9 +132,16 @@ export function ProductBrochuresTab({ modelCode }: Props) {
         [brand]: { loaded: 0, total: file.size, percent: 0 },
       }));
       setErrorMsg("");
-      return uploadProductBrochure(modelCode, brand, file, notesByBrand[brand] || "", (info) => {
-        setUploadProgress((prev) => ({ ...prev, [brand]: info }));
-      });
+      return uploadProductBrochure(
+        modelCode,
+        brand,
+        file,
+        notesByBrand[brand] || "",
+        (info) => {
+          setUploadProgress((prev) => ({ ...prev, [brand]: info }));
+        },
+        activeDocType
+      );
     },
     onSuccess: (_, vars) => {
       setNotesByBrand((prev) => ({ ...prev, [vars.brand]: "" }));
@@ -189,20 +210,64 @@ export function ProductBrochuresTab({ modelCode }: Props) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-          <BookOpen className="w-4 h-4 text-indigo-600" />
-          <span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+            <BookOpen className="w-4 h-4 text-indigo-600" />
+            <span>
+              {isAr
+                ? "البروشورات وتصميمات الكراتين (HT & MAX)"
+                : "Product Brochures & Box Artworks (HT & MAX)"}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
             {isAr
-              ? "بروشورات المنتج حسب العلامة التجارية (HT & MAX)"
-              : "Product Brochures by Brand (HT & MAX)"}
-          </span>
+              ? "يتم ضغط نسخة سريعة للعرض الفوري مع الاحتفاظ بملف الطباعة الأصلي لأحدث إصدار فقط لتوفير المساحة."
+              : "Fast compressed screen PDF + WebP cover preview for instant viewing, with the print-ready original preserved for the latest version."}
+          </p>
         </div>
-        <p className="text-xs text-slate-500 mt-0.5">
-          {isAr
-            ? "يتم ضغط نسخة سريعة للعرض الفوري مع الاحتفاظ بملف الطباعة الأصلي لأحدث إصدار فقط لتوفير المساحة."
-            : "Fast compressed screen PDF + WebP cover preview for instant viewing, with the print-ready original preserved for the latest version."}
-        </p>
+
+        {/* Brochure vs Box Switcher */}
+        <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 no-print">
+          <button
+            type="button"
+            onClick={() => setActiveDocType("brochure")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              activeDocType === "brochure"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>{isAr ? "البروشور" : "Brochures"}</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                activeDocType === "brochure" ? "bg-white/20 text-white" : "bg-black/10"
+              }`}
+            >
+              {docCounts.brochure}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveDocType("box")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              activeDocType === "box"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <Package className="w-3.5 h-3.5" />
+            <span>{isAr ? "الكراتين والعلب" : "Boxes / Cartons"}</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                activeDocType === "box" ? "bg-white/20 text-white" : "bg-black/10"
+              }`}
+            >
+              {docCounts.box}
+            </span>
+          </button>
+        </div>
       </div>
 
       {errorMsg && (
@@ -244,8 +309,24 @@ export function ProductBrochuresTab({ modelCode }: Props) {
                 {/* Brand Header */}
                 <div className={`px-4 py-3 flex items-center justify-between gap-2 ${meta.headerClass}`}>
                   <div className="flex items-center gap-2 font-extrabold text-xs uppercase tracking-wide">
-                    <FileText className="w-4 h-4 shrink-0" />
-                    <span>{isAr ? meta.titleAr : meta.titleEn}</span>
+                    {activeDocType === "box" ? (
+                      <Package className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <FileText className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {activeDocType === "box"
+                        ? isAr
+                          ? brand === "HT"
+                            ? "كرتونة / علبة HT Medical"
+                            : "كرتونة / علبة MAX"
+                          : brand === "HT"
+                          ? "HT Medical Box / Carton"
+                          : "MAX Brand Box / Carton"
+                        : isAr
+                        ? meta.titleAr
+                        : meta.titleEn}
+                    </span>
                   </div>
                   {current ? (
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white/60 border border-current/20">
