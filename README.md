@@ -13,8 +13,11 @@
    - **Standard Print & Scan, Box Packing, Traceability & Reports**: Generate/scan piece and box labels, log post-scan defect reasons, trace barcodes to their immutable batch raw-material snapshot, manage/archive production batches, browse the Daily Production Archive, and export native two-sheet `.xlsx` reports.
 3. **Product Full Specifications (`/specs`)**
    - **5 Product Categories**: **Mattresses** (`matt`), **Pillows** (`pillows`), **Seats** (`seats`), **Support** (`support`), and **Shoes** (`shoes` — deduplicated medical & diabetic footwear models), sharing the single `product_models` source of truth with Foam Line QC.
-   - **Bilingual ISO 13485 Spec Sheets**: 8 structured tabs (*Core & Foam*, *Cover & Sewing*, *Dimensions & QC*, *Packing & Bag*, *ISO 13485 & Care*, *Categorized BOM*, *Process & QC Flowchart*, and *Brochures HT/MAX*), inline edit mode, and `@media print` spec sheet layout.
-   - **Versioned Brand Brochures (HT & MAX)**: Dual-brand PDF brochure manager with automatic WebP cover preview (~60 KB), compressed screen PDF (~1–2 MB) for instant viewing, SHA-256 deduplication, and Option-B storage (keeps the print-ready original for the latest active version while auto-pruning superseded originals on update), plus a resumable 10GB+ CLI folder importer.
+   - **Bilingual ISO 13485 Spec Sheets**: 8 structured tabs (*Core & Foam*, *Cover & Sewing*, *Dimensions & QC*, *Packing & Bag*, *ISO 13485 & Care*, *Categorized BOM*, *Process & QC Flowchart*, and *Brochures & Boxes*), inline edit mode, and `@media print` spec sheet layout.
+   - **Versioned Brand Brochures & Boxes (HT & MAX)**: Dual-brand (`HT` & `MAX`) and dual-document (`Brochures` / `برشور` & `Boxes / Cartons` / `كراتين`) PDF manager with:
+     - Automatic **WebP cover preview** (~60 KB), **150-DPI compressed screen PDF** (~95% smaller for instant inline Quick View), **SHA-256 deduplication**, and strict **`%%EOF` integrity validation** (rejects truncated/corrupted PDFs).
+     - **Option-B storage**: keeps the print-ready original for the latest active version and automatically prunes superseded originals on version update (or deletes all unreferenced files from disk on brochure deletion).
+     - **Real-time upload & download progress bars** (`%` and `MB / total MB`), drag-and-drop version updates, expandable **Version History** (view / restore / delete), catalog `HT PDF` / `MAX PDF` badges, and a resumable 10GB+ CLI folder importer.
    - **Categorized Product BOM View**: Linked materials are grouped into color-coded inspector cards by product part (*Foam Piece / Core*, *Outer Cover*, *Inner Cover*, *Bag Packing*, *Packaging & Brochure*, plus footwear stages for Shoes) with one-click part filter pills.
    - **Visual Process & QC Flowchart Creator**: Per-product, per-part flowcharts (*Foam Injection*, *Outer Cover*, *Inner Cover*, *Bag Packing*, *Final Packing*, and 5 *Shoes* stages) with step numbering, 5 node types (`Start`, `Process`, `QC Inspection`, `Decision`, `Finish`), inline quick-add (`Enter`), 1-click **Arabic Standard Flow** templates, **Copy From Product** (including photos), up/down reordering, and **step reference photos** (click, drag-and-drop, or `Ctrl+V` paste + lightbox zoom).
    - **Optimized Multi-Photo Gallery & `.xlsm` Bulk Importer**: Upload/manage multiple photos per model with Pillow validation and automatic **WebP optimization** (max 1200px, EXIF-aware), immutable browser caching (`max-age=31536000, immutable`), lazy grid loading (`loading="lazy" decoding="async"`), and `.xlsm`/`.xlsx` bulk import via UI or CLI.
@@ -48,17 +51,17 @@ flowchart TB
     end
 
     subgraph Proxy["Reverse Proxy (Nginx 1.27 Alpine)"]
-        Nginx["Nginx Gateway (:8086) — SPA fallback + 25MB upload limit"]
+        Nginx["Nginx Gateway (:8086) — SPA fallback + 250MB streaming upload limit"]
     end
 
     subgraph Backend["Layered FastAPI Backend (backend/app/)"]
         Routes["Routers: auth / admin / specs / materials / models / pieces / boxes / reports"]
-        Schemas["Pydantic v2 Schemas (auth / audit / qc / spec / material)"]
-        Ctrls["Controllers (Auth / Admin / Audit / Spec / Material / Flowchart)"]
-        Services["Services: barcode_service + spec_import_service (XLSM) + image_optimizer (WebP)"]
-        Repos["Repositories: user / audit_log / spec / material / flowchart"]
-        DB["SQLite WAL DB (product_models, raw_materials, specs, photos, sections, BOM, flowcharts)"]
-        Media["Persistent Uploads Volume (backend/data/uploads/products/ & flowcharts/)"]
+        Schemas["Pydantic v2 Schemas (auth / audit / qc / spec / material / flowchart / brochure)"]
+        Ctrls["Controllers (Auth / Admin / Audit / Spec / Material / Flowchart / Brochure)"]
+        Services["Services: barcode_service + spec_import_service + image_optimizer (WebP) + brochure_optimizer (PyMuPDF)"]
+        Repos["Repositories: user / audit_log / spec / material / flowchart / brochure"]
+        DB["SQLite WAL DB (product_models, raw_materials, specs, photos, sections, BOM, flowcharts, brochures)"]
+        Media["Persistent Uploads Volume (backend/data/uploads/products/, flowcharts/, brochures/)"]
     end
 
     Hub --> Shell
@@ -85,42 +88,44 @@ inspecto/
 │   │   ├── helpers/
 │   │   │   ├── permissions.py            # 5 roles + 18 granular permissions
 │   │   │   ├── audit_actions.py          # Append-only AuditAction enum
-│   │   │   └── image_optimizer.py        # Pillow WebP optimizer (max 1200px, EXIF transpose)
-│   │   ├── schemas/                      # Pydantic v2 schemas (qc, auth, audit, spec, material, flowchart)
-│   │   ├── models/                       # SQLite repositories (user, audit_log, spec, material, flowchart)
-│   │   ├── controllers/                  # Business logic + audit logging + RBAC (incl. flowchart_controller)
+│   │   │   ├── image_optimizer.py        # Pillow WebP optimizer (max 1200px, EXIF transpose)
+│   │   │   └── brochure_optimizer.py     # PyMuPDF PDF validator (%%EOF), WebP preview & 150-DPI compressor
+│   │   ├── schemas/                      # Pydantic v2 schemas (qc, auth, audit, spec, material, flowchart, brochure)
+│   │   ├── models/                       # SQLite repositories (user, audit_log, spec, material, flowchart, brochure)
+│   │   ├── controllers/                  # Business logic + audit logging + RBAC (incl. flowchart & brochure)
 │   │   ├── services/
 │   │   │   ├── barcode_service.py        # Piece & 1-Scan command barcode parser/builder
 │   │   │   └── spec_import_service.py    # Idempotent .xlsm/.xlsx bilingual spec & WebP photo importer
-│   │   └── routes/                       # FastAPI routers (auth, admin, specs+flowchart, materials, qc)
+│   │   └── routes/                       # FastAPI routers (auth, admin, specs+flowchart+brochures, materials, qc)
 │   ├── scripts/
 │   │   ├── seed_specs_from_xlsm.py       # CLI bulk importer for Product_FullSpec_*.xlsm
 │   │   ├── seed_boms_from_xlsx.py        # Idempotent HT Medical Master_BOM importer, Shoes seeder & spec backfill
 │   │   ├── seed_standard_flowcharts.py   # Idempotent Arabic standard flowchart seeder for all products
-│   │   └── optimize_existing_photos.py   # One-time/idempotent WebP optimizer for uploaded product photos
+│   │   ├── optimize_existing_photos.py   # One-time/idempotent WebP optimizer for uploaded product photos
+│   │   └── import_brochures_from_folder.py # Resumable 10GB+ HT/MAX brochure & box PDF importer (name + code matching)
 │   ├── seed/models.json                  # Initial Foam Line models seed
 │   └── tests/
 │       ├── test_qc_api.py                # Foam Line QC, batches, boxes & RBAC tests
-│       └── test_v3_platform_api.py       # Specs, WebP photos, XLSM, 4-section materials, BOM & flowchart tests
+│       └── test_v3_platform_api.py       # Specs, WebP photos, XLSM, 4-section materials, BOM, flowchart & brochure tests
 ├── frontend/
 │   ├── index.html                        # Vite SPA entry
 │   ├── vite.config.ts                    # Vite config + /api proxy (:8006)
 │   ├── Dockerfile                        # Multi-stage Node 20 -> Nginx 1.27 build
-│   ├── nginx.conf                        # SPA try_files + /api proxy + 25MB upload limit
+│   ├── nginx.conf                        # SPA try_files + /api proxy + 250MB streaming upload limit
 │   ├── public/                           # Brand logo assets (favicon.svg, favicon.jpg)
 │   └── src/
-│       ├── api/                          # Axios client + specs/flowchart, materials, foamLine, admin APIs
+│       ├── api/                          # Axios client + specs/flowchart/brochures, materials, foamLine, admin APIs
 │       ├── stores/authStore.ts           # Zustand persisted auth, locale (EN/AR), theme & beep
 │       ├── components/
 │       │   ├── auth/Can.tsx              # Declarative RBAC UI gating
 │       │   ├── common/Code128Barcode.tsx # Pure TypeScript SVG Code-128 renderer
 │       │   ├── layout/                   # AppShell, ProtectedRoute, PermissionRoute, ScrollManager
-│       │   ├── specs/                    # ImportXlsmModal, ProductFlowchartTab
+│       │   ├── specs/                    # ImportXlsmModal, ProductFlowchartTab, ProductBrochuresTab
 │       │   └── materials/                # MaterialFormModal, SectionConfigModal
 │       └── pages/
 │           ├── FactoryHubPage.tsx        # First Layout (/)
 │           ├── foam/                     # Workstation & 1-Scan, Boxes, Traceability, Batches, Reports, Control Sheet
-│           ├── specs/                    # SpecsOverviewPage (5 categories + prefetch), ProductSpecDetailPage (7 tabs)
+│           ├── specs/                    # SpecsOverviewPage (5 categories + prefetch), ProductSpecDetailPage (8 tabs)
 │           ├── materials/                # MaterialsMasterPage (4 sections grouped by usage category)
 │           └── admin/                    # AdminUsersPage, AdminAuditLogsPage
 ├── Docker/                               # Dev Nginx gateway & docker-compose.dev.yml
@@ -187,8 +192,10 @@ backend/.venv/bin/python backend/scripts/seed_standard_flowcharts.py
 # 4) Optimize any legacy uploaded product photos to WebP (max 1200px)
 backend/.venv/bin/python backend/scripts/optimize_existing_photos.py
 
-# 5) Bulk-import large (10GB+) HT & MAX brochure PDF folders (resumable, low-RAM)
-backend/.venv/bin/python backend/scripts/import_brochures_from_folder.py backend/data/brochures_inbox --move
+# 5) Preview & bulk-import large (10GB+) HT & MAX brochure/box PDF folders (resumable, low-RAM)
+#    (Brochures/ and backend/data/ are git-ignored; transfer via scp/WinSCP/rsync)
+backend/.venv/bin/python backend/scripts/import_brochures_from_folder.py Brochures --dry-run
+backend/.venv/bin/python backend/scripts/import_brochures_from_folder.py Brochures --move
 ```
 
 *(You can also import individual `.xlsm` workbooks anytime from **Product Specs → Import .xlsm Workbook** with `specs:manage` permission.)*
