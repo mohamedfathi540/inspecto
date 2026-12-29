@@ -304,3 +304,98 @@ export interface AuditLogItem {
   ip_address?: string | null;
   created_at: string;
 }
+
+// ── Incoming Material Inspection (IQC) ──────────────────────────────────────
+
+export type IQCDecision = "APPROVED" | "REJECTED" | "CONDITIONAL";
+export type IQCCheckStatus = "PASS" | "FAIL" | "NA";
+
+export interface IQCChecklistItem {
+  id: string;
+  titleEn: string;
+  titleAr: string;
+  howToCheck: string;
+  approveCriteria: string;
+  rejectCriteria: string;
+  testTool: string;
+  required: boolean;
+}
+
+export interface IQCTemplateResponse {
+  id?: number | null;
+  materialId: number;
+  materialCode: string;
+  materialName: string;
+  sectionSlug: string;
+  subCategory: string;
+  supplier: string;
+  unit: string;
+  specs: Record<string, unknown>;
+  hasTemplate: boolean;
+  docCode: string;
+  revision: string;
+  approveSpecs: string;
+  rejectSpecs: string;
+  samplingPlan: string;
+  toolsRequired: string;
+  storageConditions: string;
+  checklistItems: IQCChecklistItem[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface IQCMaterialSummary {
+  materialId: number;
+  materialCode: string;
+  materialName: string;
+  sectionSlug: string;
+  subCategory: string;
+  supplier: string;
+  unit: string;
+  hasTemplate: boolean;
+  docCode: string;
+  revision: string;
+  checklistCount: number;
+  totalInspections: number;
+  approvedCount: number;
+  rejectedCount: number;
+  conditionalCount: number;
+  lastDecision?: IQCDecision | null;
+  lastInspectedAt?: string | null;
+}
+
+export interface IQCInspectionItemResult {
+  itemId: string;
+  titleEn: string;
+  titleAr: string;
+  howToCheck: string;
+  approveCriteria: string;
+  rejectCriteria: string;
+  testTool: string;
+  status: IQCCheckStatus;
+  measuredValue: string;
+  notes: string;
+}
+
+export interface IQCInspectionRecord {
+  id: number;
+  inspectionNumber: string;
+  materialId: number;
+  materialCode: string;
+  materialName: string;
+  sectionSlug: string;
+  subCategory: string;
+  docCode: string;
+  supplier: string;
+  lotNumber: string;
+  poNumber: string;
+  receivedQty: number;
+  unit: string;
+  inspectedQty: number;
+  decision: IQCDecision;
+  results: IQCInspectionItemResult[];
+  overallNotes: string;
+  inspector: string;
+  inspectedAt: string;
+  createdAt: string;
+}

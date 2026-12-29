@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  ClipboardCheck,
   ClipboardList,
   Download,
   FlaskConical,
@@ -141,6 +142,13 @@ export function AppShell() {
                 <NavLink to="/materials" className={navPillClass}>
                   <Layers className="w-3.5 h-3.5" />
                   <span>{isAr ? "خامات المصنع" : "Materials Master"}</span>
+                </NavLink>
+              </Can>
+
+              <Can permission="iqc:view">
+                <NavLink to="/iqc" className={navPillClass}>
+                  <ClipboardCheck className="w-3.5 h-3.5" />
+                  <span>{isAr ? "فحص الخامات الواردة" : "Incoming QC"}</span>
                 </NavLink>
               </Can>
 

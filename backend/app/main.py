@@ -14,6 +14,7 @@ from .routes.admin_audit_logs_router import router as admin_audit_logs_router
 from .routes.admin_users_router import router as admin_users_router
 from .routes.auth_router import limiter, router as auth_router
 from .routes.boxes_router import router as boxes_router
+from .routes.iqc_router import router as iqc_router
 from .routes.materials_router import router as materials_router
 from .routes.models_router import router as models_router
 from .routes.pieces_router import router as pieces_router
@@ -101,6 +102,7 @@ app.include_router(admin_audit_logs_router)
 
 # 3. Protected Feature Routers (enforce get_current_user + granular permissions)
 app.include_router(specs_router)
+app.include_router(iqc_router)
 app.include_router(models_router)
 app.include_router(materials_router)
 app.include_router(boxes_router)

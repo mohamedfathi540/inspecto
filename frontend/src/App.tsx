@@ -8,6 +8,7 @@ import { queryClient } from "@/lib/queryClient";
 import { AdminAuditLogsPage } from "@/pages/admin/AdminAuditLogsPage";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
 import { FactoryHubPage } from "@/pages/FactoryHubPage";
+import { IncomingInspectionPage } from "@/pages/iqc/IncomingInspectionPage";
 import { ControlSheetPage } from "@/pages/foam/ControlSheetPage";
 import {
   FoamBatchesPage,
@@ -109,6 +110,16 @@ export function App() {
                 element={
                   <PermissionRoute permission="materials:view">
                     <MaterialsMasterPage />
+                  </PermissionRoute>
+                }
+              />
+
+              {/* Module 4: Incoming Material Inspection (IQC) */}
+              <Route
+                path="/iqc"
+                element={
+                  <PermissionRoute permission="iqc:view">
+                    <IncomingInspectionPage />
                   </PermissionRoute>
                 }
               />

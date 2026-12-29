@@ -39,6 +39,10 @@ class Permission(str, Enum):
     SPECS_VIEW = "specs:view"
     SPECS_MANAGE = "specs:manage"
 
+    # Incoming Material Inspection (IQC)
+    IQC_VIEW = "iqc:view"
+    IQC_MANAGE = "iqc:manage"
+
     # System & Admin
     BACKUP_MANAGE = "backup:manage"
     USERS_MANAGE = "users:manage"
@@ -136,6 +140,18 @@ PERMISSION_CATALOG: List[Dict[str, str]] = [
         "description": "Create/edit product specs, upload/delete photos, import XLSM files, and edit product BOM.",
     },
     {
+        "key": Permission.IQC_VIEW.value,
+        "label": "View Incoming Material Inspection (IQC)",
+        "group": "Incoming QC (IQC)",
+        "description": "View material acceptance/rejection specs, print & export inspection checklists, and view inspection logs.",
+    },
+    {
+        "key": Permission.IQC_MANAGE.value,
+        "label": "Manage IQC Specs & Record Inspections",
+        "group": "Incoming QC (IQC)",
+        "description": "Edit material approve/reject specs, customize checklists, and record/delete incoming lot inspections.",
+    },
+    {
         "key": Permission.CONTROL_SHEET_VIEW.value,
         "label": "Control Sheet (A4)",
         "group": "Master Data",
@@ -174,6 +190,8 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.MATERIALS_MANAGE,
         Permission.SPECS_VIEW,
         Permission.SPECS_MANAGE,
+        Permission.IQC_VIEW,
+        Permission.IQC_MANAGE,
         Permission.CONTROL_SHEET_VIEW,
         Permission.BACKUP_MANAGE,
     ],
@@ -185,6 +203,7 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.MODELS_VIEW,
         Permission.MATERIALS_VIEW,
         Permission.SPECS_VIEW,
+        Permission.IQC_VIEW,
         Permission.CONTROL_SHEET_VIEW,
     ],
     UserRole.WAREHOUSE: [
@@ -194,6 +213,7 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.MODELS_VIEW,
         Permission.MATERIALS_VIEW,
         Permission.SPECS_VIEW,
+        Permission.IQC_VIEW,
     ],
     UserRole.VIEWER: [
         Permission.LOOKUP_VIEW,
@@ -202,6 +222,7 @@ ROLE_PRESETS: Dict[UserRole, List[Permission]] = {
         Permission.MODELS_VIEW,
         Permission.MATERIALS_VIEW,
         Permission.SPECS_VIEW,
+        Permission.IQC_VIEW,
         Permission.BOXES_VIEW,
     ],
 }

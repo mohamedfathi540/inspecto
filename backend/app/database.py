@@ -384,6 +384,43 @@ def init_db() -> None:
 
         CREATE INDEX IF NOT EXISTS ix_brochures_model_brand ON product_brochures(model_code, brand, is_current);
         CREATE INDEX IF NOT EXISTS ix_brochures_sha ON product_brochures(sha256);
+
+        CREATE TABLE IF NOT EXISTS material_iqc_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            material_id INTEGER UNIQUE NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,
+            doc_code TEXT NOT NULL DEFAULT '',
+            revision TEXT NOT NULL DEFAULT '1.0',
+            approve_specs TEXT NOT NULL DEFAULT '',
+            reject_specs TEXT NOT NULL DEFAULT '',
+            sampling_plan TEXT NOT NULL DEFAULT '',
+            tools_required TEXT NOT NULL DEFAULT '',
+            storage_conditions TEXT NOT NULL DEFAULT '',
+            checklist_items_json TEXT NOT NULL DEFAULT '[]',
+            updated_by TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS incoming_inspections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            inspection_number TEXT UNIQUE NOT NULL,
+            material_id INTEGER NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,
+            supplier TEXT NOT NULL DEFAULT '',
+            lot_number TEXT NOT NULL DEFAULT '',
+            po_number TEXT NOT NULL DEFAULT '',
+            received_qty REAL NOT NULL DEFAULT 0,
+            unit TEXT NOT NULL DEFAULT 'kg',
+            inspected_qty REAL NOT NULL DEFAULT 0,
+            decision TEXT NOT NULL DEFAULT 'APPROVED',
+            results_json TEXT NOT NULL DEFAULT '[]',
+            overall_notes TEXT NOT NULL DEFAULT '',
+            inspector TEXT NOT NULL DEFAULT '',
+            inspected_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_iqc_inspections_material ON incoming_inspections(material_id);
+        CREATE INDEX IF NOT EXISTS ix_iqc_inspections_date ON incoming_inspections(inspected_at);
+        CREATE INDEX IF NOT EXISTS ix_iqc_inspections_decision ON incoming_inspections(decision);
         """
     )
 

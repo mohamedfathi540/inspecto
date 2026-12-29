@@ -25,11 +25,16 @@
    - Schema-driven, extensible catalog across **Foam Injection** *(live-synced with Foam Line QC batches)*, **Sewing Line**, **Shoes Line**, and **Packaging & General** — plus open custom key-value attributes and configurable section schemas (`sections:manage`).
    - **Usage-Based Material Isolation**: Materials within each section are categorized and grouped into dedicated cards with filter pills (e.g., isolating *Outer Cover*, *Inner Cover*, and *Bag Packing* materials inside Sewing Line; *Foam Chemicals*, *Cooling Gel*, *Mold Release*, and *Microfiber* inside Foam Injection; *Uppers*, *Linings*, *Soles*, *Fasteners*, *Adhesives*, and *Packaging* inside Shoes Line).
    - Deleting a material referenced by an existing production batch is blocked with `409 Conflict` to protect barcode traceability.
-5. **Admin & Governance (`/admin/*`)**
+5. **Incoming Material Inspection — IQC (`/iqc`)**
+   - **Per-Material Approve & Reject Specs**: Dedicated **Specs to Approve** (acceptance criteria), **Specs to Reject** (rejection criteria), sampling plan, required tools, storage conditions, and controlled document code (`IQC-FRM-<CODE>` + Revision) for every raw material across all 4 factory sections.
+   - **Unique Step-by-Step Inspection Checklist ("How to Check")**: Editable per-material checklist explaining exact test methods, tools/gauges, pass criteria, and fail criteria — plus 1-click **Auto-Generate** (single material or bulk for all missing materials) tailored to each material's section, sub-category, and known specs.
+   - **Live Incoming Lot Inspection & History**: Log incoming deliveries (Supplier, Lot #, PO #, Received/Inspected Qty, Pass/Fail/N/A per check point, Measured Values, and `APPROVED` / `CONDITIONAL` / `REJECTED` decision).
+   - **Printable & Exportable Forms**: Print blank A4 Material Checklist Forms and completed Inspection Reports via the clean print window (`printHtmlInCleanFrame`), and export both individual material checklist forms and the full inspection log to native `.xlsx` spreadsheets.
+6. **Admin & Governance (`/admin/*`)**
    - Internal username/password authentication (no self-registration) using `bcrypt` + HS256 JWT with live DB verification and instant `token_version` revocation.
-   - **5 Role Presets** (`admin`, `supervisor`, `operator`, `warehouse`, `viewer`) + **18 granular permissions** enforced on both FastAPI endpoints and React UI (`<Can>` & `<PermissionRoute>`).
+   - **5 Role Presets** (`admin`, `supervisor`, `operator`, `warehouse`, `viewer`) + **20 granular permissions** enforced on both FastAPI endpoints and React UI (`<Can>` & `<PermissionRoute>`).
    - **Append-Only Activity Audit Log** with actor/action filtering and CSV export.
-6. **Workspace Preferences & UX Performance**
+7. **Workspace Preferences & UX Performance**
    - Unified topbar pill with **English / العربية (RTL)** toggle, **Scanner Beep Audio** toggle, **Dark / Light Mode** toggle (with balanced semantic contrast and consistent **Inter + Cairo** Arabic typography in both languages), and JSON Database Backup/Restore.
    - **Global Scroll Restoration (`ScrollManager`)**: Returning via browser Back or in-app Back buttons restores your exact previous scroll position across all pages.
    - **Instant Navigation**: Hover/focus prefetching on catalog cards, 60s TanStack Query caching, and deferred BOM materials fetching eliminate loading flashes.

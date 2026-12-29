@@ -42,3 +42,9 @@ class AuditAction(str, Enum):
     SECTION_CREATED = "section.created"
     SECTION_UPDATED = "section.updated"
     BOM_UPDATED = "bom.updated"
+
+    # Incoming Material Inspection (IQC)
+    IQC_TEMPLATE_UPDATED = "iqc.template_updated"
+    IQC_INSPECTION_CREATED = "iqc.inspection_created"
+    IQC_INSPECTION_DELETED = "iqc.inspection_deleted"
+    IQC_EXPORTED = "iqc.exported"
