@@ -10,6 +10,113 @@ html[dir="rtl"] body {
   font-family: "Cairo", "Inter", system-ui, -apple-system, sans-serif;
 }
 
+/* ==================== INSPECTO HIGH-CONTRAST LIGHT MODE ==================== */
+/* Level 0: Page Canvas (cool slate so Level 1 white cards pop clearly) */
+html:not(.dark) body,
+html:not(.dark) .min-h-screen.bg-slate-50 {
+  background-color: #e6ecf4 !important;
+  color: #0b1220 !important;
+}
+
+/* Level 1: Cards, Header, Modals, Tables */
+html:not(.dark) header {
+  background-color: #ffffff !important;
+  border-bottom-color: #b8c7dc !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+html:not(.dark) .bg-white {
+  background-color: #ffffff !important;
+}
+
+html:not(.dark) main .rounded-2xl.bg-white,
+html:not(.dark) main .rounded-xl.bg-white {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+/* Level 2: Nested Panels, Sub-Nav, Table Headers, Filter Bars */
+html:not(.dark) .bg-slate-50,
+html:not(.dark) .bg-slate-50\/50,
+html:not(.dark) .bg-slate-50\/60,
+html:not(.dark) .bg-slate-50\/70,
+html:not(.dark) .bg-slate-50\/80,
+html:not(.dark) .bg-slate-50\/90 {
+  background-color: #eef3f9 !important;
+}
+
+html:not(.dark) .bg-slate-100,
+html:not(.dark) .bg-slate-100\/60,
+html:not(.dark) .bg-slate-100\/80 {
+  background-color: #e1e9f3 !important;
+}
+
+html:not(.dark) .bg-slate-200 {
+  background-color: #cdd8e6 !important;
+}
+
+/* Clear Elevated Borders & Table Dividers */
+html:not(.dark) .border-slate-100 {
+  border-color: #d2dce9 !important;
+}
+
+html:not(.dark) .border-slate-200,
+html:not(.dark) .border-slate-200\/80 {
+  border-color: #b8c7dc !important;
+}
+
+html:not(.dark) .border-slate-300 {
+  border-color: #97abc5 !important;
+}
+
+html:not(.dark) .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #d5dfec !important;
+}
+
+html:not(.dark) .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #b8c7dc !important;
+}
+
+/* Sharper Light-Mode Typography */
+html:not(.dark) .text-slate-900 { color: #0b1220 !important; }
+html:not(.dark) .text-slate-800 { color: #162235 !important; }
+html:not(.dark) .text-slate-700 { color: #26364e !important; }
+html:not(.dark) .text-slate-600 { color: #3c4f6b !important; }
+html:not(.dark) .text-slate-500 { color: #506480 !important; }
+
+/* Crisp Inputs & Hover States in Light Mode */
+html:not(.dark) input:not([type="checkbox"]):not([type="range"]),
+html:not(.dark) select,
+html:not(.dark) textarea {
+  background-color: #ffffff;
+  border-color: #9eb2cb;
+  color: #0b1220;
+}
+
+html:not(.dark) .hover\:bg-slate-50:hover,
+html:not(.dark) .hover\:bg-slate-50\/70:hover {
+  background-color: #e4ecf6 !important;
+}
+
+html:not(.dark) .hover\:bg-slate-100:hover {
+  background-color: #d7e2f0 !important;
+}
+
+/* Semantic Tinted Headers & Badges (Clear Contrast on Light) */
+html:not(.dark) .bg-blue-50 { background-color: #e0edff !important; }
+html:not(.dark) .border-blue-200 { border-color: #93c5fd !important; }
+
+html:not(.dark) .bg-indigo-50 { background-color: #e4e8ff !important; }
+html:not(.dark) .border-indigo-200 { border-color: #a5b4fc !important; }
+
+html:not(.dark) .bg-emerald-50 { background-color: #d8f8eb !important; }
+html:not(.dark) .border-emerald-200 { border-color: #6ee7b7 !important; }
+
+html:not(.dark) .bg-amber-50 { background-color: #fef0c7 !important; }
+html:not(.dark) .border-amber-200 { border-color: #fcd34d !important; }
+
+html:not(.dark) .bg-rose-50 { background-color: #ffe2e6 !important; }
+html:not(.dark) .border-rose-200 { border-color: #fda4af !important; }
+
 /* ==================== INSPECTO HIGH-CONTRAST DARK MODE ==================== */
 html.dark {
   color-scheme: dark;
