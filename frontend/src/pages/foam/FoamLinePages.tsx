@@ -89,13 +89,76 @@ export function FoamWorkstationPage() {
   const singlePrintRef = useRef<HTMLDivElement>(null);
   const labelQueueRef = useRef<HTMLDivElement>(null);
 
+  const THERMAL_60X40_CSS = `
+    html, body { background: #ffffff !important; }
+    .lbl-grid { display: block !important; }
+    .lbl-box, .lbl-item {
+      width: 60mm;
+      height: 40mm;
+      padding: 2mm 2.5mm;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: #ffffff;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .lbl-box:last-child, .lbl-item:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .lbl-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 9pt;
+      line-height: 1.1;
+      color: #000000;
+    }
+    .lbl-name {
+      width: 100%;
+      font-size: 7pt;
+      font-weight: 600;
+      color: #111827;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.15;
+    }
+    .lbl-meta {
+      width: 100%;
+      font-size: 6.5pt;
+      font-weight: 600;
+      color: #111827;
+      line-height: 1.1;
+    }
+    .lbl-box svg, .lbl-item svg {
+      width: 54mm !important;
+      max-height: 22mm !important;
+      height: auto !important;
+    }
+  `;
+
   function triggerSingleLabelPrint(piece: PieceRecord) {
     setSinglePrintPiece(piece);
     requestAnimationFrame(() => {
       setTimeout(() => {
         printDomElement(singlePrintRef.current, {
-          title: `Label — ${piece.barcode}`,
-          extraCss: `.lbl-box { border: 1.5px solid #0f172a; border-radius: 8px; padding: 10px; max-width: 320px; margin: 0 auto; text-align: center; } .lbl-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 12px; margin-bottom: 4px; }`,
+          title: `Label 60x40mm — ${piece.barcode}`,
+          pageSize: "60mm 40mm",
+          pageMargin: "0",
+          sheetWidth: "60mm",
+          extraCss: THERMAL_60X40_CSS,
         });
         setTimeout(() => {
           setSinglePrintPiece(null);
@@ -497,7 +560,7 @@ export function FoamWorkstationPage() {
         </div>
       )}
 
-      {/* Dedicated Single-Label Auto-Print Target (only rendered during auto-print) */}
+      {/* Dedicated Single-Label Auto-Print Target (60x40mm thermal sticker) */}
       {singlePrintPiece && (
         <div ref={singlePrintRef} className="hidden print-only">
           <div className="lbl-box border border-slate-900 rounded-lg p-3 bg-white text-center space-y-1 max-w-[320px] mx-auto">
@@ -505,9 +568,9 @@ export function FoamWorkstationPage() {
               <span>{singlePrintPiece.modelCode}</span>
               <span>{singlePrintPiece.grade}</span>
             </div>
-            <div className="text-[11px] text-slate-700 truncate">{singlePrintPiece.nameEn}</div>
-            <Code128Barcode value={singlePrintPiece.barcode} height={44} />
-            <div className="text-[10px] text-slate-600">
+            <div className="lbl-name text-[11px] text-slate-700 truncate">{singlePrintPiece.nameEn}</div>
+            <Code128Barcode value={singlePrintPiece.barcode} height={42} />
+            <div className="lbl-meta text-[10px] text-slate-600">
               {singlePrintPiece.prodDate}
               {singlePrintPiece.productionNumber ? ` • ${singlePrintPiece.productionNumber}` : ""}
             </div>
@@ -520,7 +583,7 @@ export function FoamWorkstationPage() {
         <div className={`bg-white rounded-2xl border border-slate-200 p-4 space-y-3 ${singlePrintPiece ? "no-print" : ""}`}>
           <div className="flex items-center justify-between no-print">
             <span className="font-bold text-sm text-slate-900">
-              Label Print Queue ({printQueue.length})
+              Label Print Queue ({printQueue.length}) — 60×40 mm
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -534,14 +597,17 @@ export function FoamWorkstationPage() {
                 type="button"
                 onClick={() =>
                   printDomElement(labelQueueRef.current, {
-                    title: `Inspecto Piece Labels (${printQueue.length})`,
-                    extraCss: `.lbl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .lbl-item { border: 1px solid #94a3b8; border-radius: 8px; padding: 8px; text-align: center; break-inside: avoid; } .lbl-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 11px; margin-bottom: 2px; }`,
+                    title: `Inspecto Piece Labels 60x40mm (${printQueue.length})`,
+                    pageSize: "60mm 40mm",
+                    pageMargin: "0",
+                    sheetWidth: "60mm",
+                    extraCss: THERMAL_60X40_CSS,
                   })
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Print Labels</span>
+                <span>Print Labels (60×40 mm)</span>
               </button>
             </div>
           </div>
@@ -555,8 +621,12 @@ export function FoamWorkstationPage() {
                   <span>{p.modelCode}</span>
                   <span>{p.grade}</span>
                 </div>
-                <div className="text-[10px] text-slate-600 truncate">{p.nameEn}</div>
-                <Code128Barcode value={p.barcode} height={38} />
+                <div className="lbl-name text-[10px] text-slate-600 truncate">{p.nameEn}</div>
+                <Code128Barcode value={p.barcode} height={40} />
+                <div className="lbl-meta text-[10px] text-slate-600">
+                  {p.prodDate}
+                  {p.productionNumber ? ` • ${p.productionNumber}` : ""}
+                </div>
               </div>
             ))}
           </div>

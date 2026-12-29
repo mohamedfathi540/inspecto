@@ -18,11 +18,17 @@ export function printHtmlInCleanFrame(
     title?: string;
     dir?: "ltr" | "rtl";
     extraCss?: string;
+    pageSize?: string;
+    pageMargin?: string;
+    sheetWidth?: string;
   }
 ) {
   const title = options?.title || "Inspecto";
   const dir = options?.dir || "ltr";
   const extraCss = options?.extraCss || "";
+  const pageSize = options?.pageSize || "A4";
+  const pageMargin = options?.pageMargin || "10mm";
+  const sheetWidth = options?.sheetWidth || "210mm";
   const isRtl = dir === "rtl";
 
   const printWin = window.open("", "_blank", "width=960,height=1100");
@@ -44,7 +50,7 @@ export function printHtmlInCleanFrame(
   <title>${escapeHtml(title)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    @page { size: A4; margin: 10mm; }
+    @page { size: ${pageSize}; margin: ${pageMargin}; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     html, body {
       margin: 0;
@@ -78,9 +84,9 @@ export function printHtmlInCleanFrame(
     .btn-print { background: #2563eb; color: #ffffff; }
     .btn-close { background: #334155; color: #ffffff; }
     .print-sheet {
-      max-width: 210mm;
+      max-width: ${sheetWidth};
       margin: 16px auto;
-      padding: 14mm 12mm;
+      padding: ${pageMargin === "0" ? "0" : "14mm 12mm"};
       background: #ffffff;
       box-shadow: 0 4px 20px rgba(15, 23, 42, 0.12);
     }
@@ -147,7 +153,14 @@ export function printHtmlInCleanFrame(
  */
 export function printDomElement(
   el: HTMLElement | null,
-  options?: { title?: string; dir?: "ltr" | "rtl"; extraCss?: string }
+  options?: {
+    title?: string;
+    dir?: "ltr" | "rtl";
+    extraCss?: string;
+    pageSize?: string;
+    pageMargin?: string;
+    sheetWidth?: string;
+  }
 ) {
   if (!el) {
     window.print();
@@ -177,6 +190,9 @@ export function printDomElement(
   printHtmlInCleanFrame(clone.innerHTML, {
     title: options?.title,
     dir: options?.dir,
+    pageSize: options?.pageSize,
+    pageMargin: options?.pageMargin,
+    sheetWidth: options?.sheetWidth,
     extraCss: `${baseLayoutCss}\n${options?.extraCss || ""}`,
   });
 }
