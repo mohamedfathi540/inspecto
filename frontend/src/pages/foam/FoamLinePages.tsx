@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { printDomElement } from "@/lib/printHelper";
 import {
   Archive,
   ArchiveRestore,
@@ -85,18 +86,22 @@ export function FoamWorkstationPage() {
     }
   }
 
+  const singlePrintRef = useRef<HTMLDivElement>(null);
+  const labelQueueRef = useRef<HTMLDivElement>(null);
+
   function triggerSingleLabelPrint(piece: PieceRecord) {
     setSinglePrintPiece(piece);
-    const cleanup = () => {
-      setSinglePrintPiece(null);
-      window.removeEventListener("afterprint", cleanup);
-      setTimeout(() => cmdInputRef.current?.focus(), 50);
-    };
-    window.addEventListener("afterprint", cleanup);
     requestAnimationFrame(() => {
       setTimeout(() => {
-        window.print();
-      }, 60);
+        printDomElement(singlePrintRef.current, {
+          title: `Label — ${piece.barcode}`,
+          extraCss: `.lbl-box { border: 1.5px solid #0f172a; border-radius: 8px; padding: 10px; max-width: 320px; margin: 0 auto; text-align: center; } .lbl-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 12px; margin-bottom: 4px; }`,
+        });
+        setTimeout(() => {
+          setSinglePrintPiece(null);
+          cmdInputRef.current?.focus();
+        }, 500);
+      }, 80);
     });
   }
 
@@ -494,9 +499,9 @@ export function FoamWorkstationPage() {
 
       {/* Dedicated Single-Label Auto-Print Target (only rendered during auto-print) */}
       {singlePrintPiece && (
-        <div className="hidden print-only">
-          <div className="border border-slate-900 rounded-lg p-3 bg-white text-center space-y-1 max-w-[320px] mx-auto">
-            <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
+        <div ref={singlePrintRef} className="hidden print-only">
+          <div className="lbl-box border border-slate-900 rounded-lg p-3 bg-white text-center space-y-1 max-w-[320px] mx-auto">
+            <div className="lbl-top flex items-center justify-between text-xs font-extrabold text-slate-900">
               <span>{singlePrintPiece.modelCode}</span>
               <span>{singlePrintPiece.grade}</span>
             </div>
@@ -527,7 +532,12 @@ export function FoamWorkstationPage() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() =>
+                  printDomElement(labelQueueRef.current, {
+                    title: `Inspecto Piece Labels (${printQueue.length})`,
+                    extraCss: `.lbl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .lbl-item { border: 1px solid #94a3b8; border-radius: 8px; padding: 8px; text-align: center; break-inside: avoid; } .lbl-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 11px; margin-bottom: 2px; }`,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -535,13 +545,13 @@ export function FoamWorkstationPage() {
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+          <div ref={labelQueueRef} className="lbl-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {printQueue.map((p) => (
               <div
                 key={p.barcode}
-                className="border border-slate-300 rounded-xl p-3 bg-white text-center space-y-1 break-inside-avoid"
+                className="lbl-item border border-slate-300 rounded-xl p-3 bg-white text-center space-y-1 break-inside-avoid"
               >
-                <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-900">
+                <div className="lbl-top flex items-center justify-between text-[11px] font-extrabold text-slate-900">
                   <span>{p.modelCode}</span>
                   <span>{p.grade}</span>
                 </div>
@@ -639,6 +649,7 @@ export function FoamBoxesPage() {
   const [piecesQty, setPiecesQty] = useState(6);
   const [boxCount, setBoxCount] = useState(1);
   const [boxPrintQueue, setBoxPrintQueue] = useState<BoxLabelRecord[]>([]);
+  const boxQueueRef = useRef<HTMLDivElement>(null);
 
   const { data: models = [] } = useQuery({ queryKey: ["foam", "models"], queryFn: listFoamModels });
   const { data: boxes = [] } = useQuery({ queryKey: ["foam", "boxes"], queryFn: () => listBoxes(500) });
@@ -726,17 +737,22 @@ export function FoamBoxesPage() {
             <span className="font-bold text-sm">Box Label Print Queue ({boxPrintQueue.length})</span>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() =>
+                printDomElement(boxQueueRef.current, {
+                  title: `Inspecto Box Labels (${boxPrintQueue.length})`,
+                  extraCss: `.box-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; } .box-item { border: 1.5px solid #0f172a; border-radius: 8px; padding: 10px; text-align: center; break-inside: avoid; } .box-title { font-weight: 800; font-size: 13px; margin-bottom: 6px; }`,
+                })
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Box Labels</span>
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div ref={boxQueueRef} className="box-grid grid grid-cols-1 sm:grid-cols-2 gap-3">
             {boxPrintQueue.map((b) => (
-              <div key={b.boxBarcode} className="border border-slate-300 rounded-xl p-3 bg-white text-center space-y-1">
-                <div className="font-extrabold text-sm text-slate-900">
+              <div key={b.boxBarcode} className="box-item border border-slate-300 rounded-xl p-3 bg-white text-center space-y-1">
+                <div className="box-title font-extrabold text-sm text-slate-900">
                   {b.modelCode} — {b.piecesQty} pcs ({b.grade})
                 </div>
                 <Code128Barcode value={b.boxBarcode} height={42} />

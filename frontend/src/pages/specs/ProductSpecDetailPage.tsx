@@ -32,6 +32,7 @@ import {
 import { Can } from "@/components/auth/Can";
 import { ProductBrochuresTab } from "@/components/specs/ProductBrochuresTab";
 import { ProductFlowchartTab } from "@/components/specs/ProductFlowchartTab";
+import { printProductSpecSheet } from "@/lib/printHelper";
 import { useAuthStore } from "@/stores/authStore";
 import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
 
@@ -322,7 +323,19 @@ export function ProductSpecDetailPage() {
     type: "text" | "number" | "textarea" = "text"
   ) {
     const val = specForm?.[fieldKey];
-    const display = val === null || val === undefined || val === "" ? "—" : String(val);
+    const formattedVal =
+      fieldKey === "mixingRatio" && val !== null && val !== undefined && val !== ""
+        ? (() => {
+            const s = String(val).trim();
+            if (s.includes("%")) return s;
+            const n = Number(s);
+            return Number.isFinite(n) && n > 0 && n <= 2 ? `${Number((n * 100).toFixed(1))}%` : s;
+          })()
+        : val;
+    const display =
+      formattedVal === null || formattedVal === undefined || formattedVal === ""
+        ? "—"
+        : String(formattedVal);
 
     return (
       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -391,7 +404,7 @@ export function ProductSpecDetailPage() {
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printProductSpecSheet(detail, isAr)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
           >
             <Printer className="w-4 h-4" />

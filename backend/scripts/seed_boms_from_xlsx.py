@@ -368,8 +368,8 @@ def _backfill_missing_specs(
     if _is_empty(existing.get("total_raw_weight_g")) and final_iso and final_poly:
         updates["total_raw_weight_g"] = round(float(final_iso) + float(final_poly), 2)
     if _is_empty(existing.get("mixing_ratio")) and final_iso and final_poly and float(final_poly) > 0:
-        ratio = round(float(final_iso) / float(final_poly), 4)
-        updates["mixing_ratio"] = f"{ratio} ({float(final_iso):g}g : {float(final_poly):g}g)"
+        pct = round((float(final_iso) / float(final_poly)) * 100.0, 1)
+        updates["mixing_ratio"] = f"{pct:g}%"
 
     if _is_empty(existing.get("cooling_gel")):
         if gel_parts:

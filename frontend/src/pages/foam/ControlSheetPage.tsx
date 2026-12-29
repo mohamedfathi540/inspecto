@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Printer, Search, Undo2 } from "lucide-react";
 import { listFoamModels } from "@/api/foamLine";
 import { Code128Barcode } from "@/components/common/Code128Barcode";
+import { printDomElement } from "@/lib/printHelper";
 import { useAuthStore } from "@/stores/authStore";
 
 export function ControlSheetPage() {
   const isAr = useAuthStore((s) => s.locale === "ar");
+  const sheetRef = useRef<HTMLDivElement>(null);
   const { data: models = [] } = useQuery({
     queryKey: ["foam", "models"],
     queryFn: listFoamModels,
@@ -61,7 +63,26 @@ export function ControlSheetPage() {
 
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={() =>
+            printDomElement(sheetRef.current, {
+              title: "Inspecto — 1-Scan QC Command Control Sheet (A4)",
+              dir: isAr ? "rtl" : "ltr",
+              extraCss: `
+                .cs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; }
+                .cs-brand { display: flex; align-items: center; gap: 10px; }
+                .cs-brand img { width: 38px; height: 38px; border-radius: 8px; }
+                .cs-undo { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 2px solid #e11d48; background: #fff1f2; border-radius: 8px; color: #be123c; font-weight: 800; font-size: 11px; }
+                .cs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+                .cs-card { border: 1px solid #94a3b8; border-radius: 8px; padding: 8px; break-inside: avoid; page-break-inside: avoid; }
+                .cs-card-top { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 6px; }
+                .cs-grades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+                .cs-grade { border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; text-align: center; }
+                .cs-g1 { border-color: #6ee7b7; color: #047857; }
+                .cs-g2 { border-color: #fcd34d; color: #b45309; }
+                .cs-sc { border-color: #fda4af; color: #be123c; }
+              `,
+            })
+          }
           disabled={printableModels.length === 0}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-600 disabled:opacity-40 text-white text-xs font-bold shadow-xs shrink-0"
         >
@@ -147,10 +168,10 @@ export function ControlSheetPage() {
       </div>
 
       {/* Printable A4 Sheet */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div ref={sheetRef} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
         {/* Header + CMD-UNDO Master Command */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-slate-900 pb-4">
-          <div className="flex items-center gap-3">
+        <div className="cs-head flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-slate-900 pb-4">
+          <div className="cs-brand flex items-center gap-3">
             <img src="/favicon.svg" alt="Inspecto" className="w-10 h-10 rounded-xl" />
             <div>
               <h2 className="text-lg font-extrabold text-slate-900">
@@ -162,7 +183,7 @@ export function ControlSheetPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 p-2.5 rounded-xl border-2 border-rose-500 bg-rose-50">
+          <div className="cs-undo flex items-center gap-3 p-2.5 rounded-xl border-2 border-rose-500 bg-rose-50">
             <div className="text-xs font-extrabold text-rose-700 flex items-center gap-1">
               <Undo2 className="w-4 h-4" />
               <span>UNDO LAST SCAN</span>
@@ -177,13 +198,13 @@ export function ControlSheetPage() {
             Select at least one model above to generate command barcodes.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="cs-grid grid grid-cols-1 md:grid-cols-2 gap-3">
             {printableModels.map((m) => (
               <div
                 key={m.code}
-                className="border border-slate-300 rounded-xl p-3 break-inside-avoid space-y-2"
+                className="cs-card border border-slate-300 rounded-xl p-3 break-inside-avoid space-y-2"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+                <div className="cs-card-top flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
                   <div>
                     <span className="font-extrabold text-sm text-slate-900">{m.code}</span>
                     <span className="text-xs text-slate-600 ms-2">{m.nameEn}</span>
@@ -193,16 +214,16 @@ export function ControlSheetPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="border border-emerald-300 rounded-lg p-1.5 text-center">
+                <div className="cs-grades grid grid-cols-3 gap-2">
+                  <div className="cs-grade cs-g1 border border-emerald-300 rounded-lg p-1.5 text-center">
                     <div className="text-[10px] font-extrabold text-emerald-700 mb-1">G1 — PASS</div>
                     <Code128Barcode value={`CMD-${m.code}-G1`} height={34} />
                   </div>
-                  <div className="border border-amber-300 rounded-lg p-1.5 text-center">
+                  <div className="cs-grade cs-g2 border border-amber-300 rounded-lg p-1.5 text-center">
                     <div className="text-[10px] font-extrabold text-amber-700 mb-1">G2 — 2ND</div>
                     <Code128Barcode value={`CMD-${m.code}-G2`} height={34} />
                   </div>
-                  <div className="border border-rose-300 rounded-lg p-1.5 text-center">
+                  <div className="cs-grade cs-sc border border-rose-300 rounded-lg p-1.5 text-center">
                     <div className="text-[10px] font-extrabold text-rose-700 mb-1">SC — SCRAP</div>
                     <Code128Barcode value={`CMD-${m.code}-SC`} height={34} />
                   </div>
