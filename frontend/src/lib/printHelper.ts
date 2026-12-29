@@ -281,49 +281,89 @@ export function printProductSpecSheet(detail: ProductFullDetailResponse, isAr: b
       }
     </div>
 
-    ${renderSection(isAr ? "الفوم والتركيبة" : "Core & Foam", [
-      [isAr ? "وزن الإيزوسيانات (جم)" : "Isocyanate Weight (g)", s.isocyanateWeightG],
-      [isAr ? "وزن البوليول (جم)" : "Polyol Weight (g)", s.polyolWeightG],
-      [isAr ? "إجمالي وزن الخامة (جم)" : "Total Raw Weight (g)", s.totalRawWeightG],
-      [
-        isAr ? "نسبة الخلط" : "Mixing Ratio",
-        (() => {
-          const raw = (s.mixingRatio || "").trim();
-          if (!raw || raw.includes("%")) return raw;
-          const n = Number(raw);
-          return Number.isFinite(n) && n > 0 && n <= 2 ? `${Number((n * 100).toFixed(1))}%` : raw;
-        })(),
-      ],
-      [isAr ? "جل التبريد" : "Cooling Gel", s.coolingGel],
-    ])}
+    ${
+      detail.categorySlug === "shoes"
+        ? (() => {
+            const cf = (s.customFields || {}) as Record<string, string | number | null | undefined>;
+            return `
+          ${renderSection(isAr ? "النعل والفرش الداخلي" : "Sole & Insole", [
+            [isAr ? "خامة النعل الخارجي" : "Outsole Material", cf.outsoleMaterial],
+            [isAr ? "خامة الفرش الداخلي" : "Insole / Footbed Material", cf.insoleMaterial],
+            [isAr ? "صلابة النعل (Shore A)" : "Sole Hardness (Shore A)", cf.soleHardnessShoreA],
+            [isAr ? "سماكة النعل والفرش" : "Sole / Insole Thickness", cf.soleThicknessMm],
+            [isAr ? "الكولة ومواد التشطيب" : "Adhesives & Finishing", cf.adhesivesAndFinish],
+          ])}
 
-    ${renderSection(isAr ? "الكسوة والحياكة" : "Cover & Sewing", [
-      [isAr ? "مكونات الكسوة الخارجية" : "Outer Cover Components", s.outerCoverComponents],
-      [isAr ? "تفاصيل الكسوة الخارجية" : "Outer Cover Details", s.outerCoverDetails],
-      [isAr ? "غلاف داخلي" : "Has Inner Cover", s.hasInnerCover],
-      [isAr ? "خواص الكسوة الداخلية" : "Inner Cover Specs", s.innerCoverSpecs],
-      [isAr ? "الألوان المتاحة" : "Available Colors", s.availableColors],
-    ])}
+          ${renderSection(isAr ? "الوجه والبطانة والخياطة" : "Upper, Lining & Stitching", [
+            [isAr ? "خامة وجه الحذاء" : "Upper Leather / Fabric", cf.upperMaterial],
+            [isAr ? "البطانة الداخلية والإسفنج" : "Inner Lining & Padding", cf.liningMaterial],
+            [isAr ? "الإسكوتش والكلبسات" : "Fasteners, Velcro & Hardware", cf.fastenersAndHardware],
+            [isAr ? "خيوط الخياطة والشريط" : "Stitching Thread & Piping", cf.stitchingThread],
+            [isAr ? "الألوان المتاحة" : "Available Colors", s.availableColors],
+          ])}
 
-    ${renderSection(isAr ? "الأبعاد والجودة" : "Dimensions & QC", [
-      [isAr ? "أبعاد المنتج (سم)" : "Product Dimensions (cm)", s.dimensionsCm],
-      [isAr ? "أبعاد الكرتونة (سم)" : "Carton Dimensions (cm)", s.cartonDimensionsCm],
-      [isAr ? "الوزن الصافي" : "Net Weight Spec", s.netWeightSpec],
-      [isAr ? "الوزن القائم" : "Gross Weight Spec", s.grossWeightSpec],
-      [isAr ? "العدد القياسي بالكرتونة" : "Standard Box Qty", detail.stdBoxQty],
-      [isAr ? "الانضغاط" : "Compression Spec", s.compressionSpec],
-      [isAr ? "زمن الارتداد" : "Rebound Time", s.reboundTimeSpec],
-      [isAr ? "باركود GS1" : "GS1 Barcode", s.gs1Barcode],
-    ])}
+          ${renderSection(isAr ? "المقاسات ومعايير الجودة" : "Sizes & Footwear QC", [
+            [isAr ? "المقاسات المتاحة" : "Available Size Range", cf.sizeRange],
+            [isAr ? "نوع القفل والتصميم" : "Fit & Closure Type", cf.fitAndClosureType],
+            [isAr ? "وزن الزوج الصافي" : "Pair Net Weight", s.netWeightSpec],
+            [isAr ? "معيار الانثناء وقوة اللصق" : "Flex & Bonding QC Spec", cf.flexAndBondQc],
+            [isAr ? "عدد الأزواج بالكرتونة" : "Pairs per Master Carton", detail.stdBoxQty],
+            [isAr ? "أبعاد الكرتونة (سم)" : "Carton Dimensions (cm)", s.cartonDimensionsCm],
+            [isAr ? "باركود GS1" : "GS1 Barcode", s.gs1Barcode],
+          ])}
 
-    ${renderSection(isAr ? "التعبئة والشنطة" : "Packing & Bag", [
-      [isAr ? "التغليف الأولي" : "Primary Packaging", s.primaryPackaging],
-      [isAr ? "محتويات العبوة" : "Box Contents", s.boxContents],
-      [isAr ? "نوع الشنطة" : "Bag Type", s.bagType],
-      [isAr ? "أبعاد الشنطة" : "Bag Dimensions (cm)", s.bagDimensionsCm],
-      [isAr ? "خامة الشنطة" : "Bag Material", s.bagMaterial],
-      [isAr ? "تفاصيل الشنطة والبروشور" : "Bag & Brochure Details", s.bagDetails],
-    ])}
+          ${renderSection(isAr ? "العلبة والتعبئة" : "Shoe Box & Packing", [
+            [isAr ? "علبة الحذاء والليبول" : "Primary Packaging", s.primaryPackaging],
+            [isAr ? "محتويات العلبة" : "Box Contents", s.boxContents],
+          ])}
+        `;
+          })()
+        : `
+          ${renderSection(isAr ? "الفوم والتركيبة" : "Core & Foam", [
+            [isAr ? "وزن الإيزوسيانات (جم)" : "Isocyanate Weight (g)", s.isocyanateWeightG],
+            [isAr ? "وزن البوليول (جم)" : "Polyol Weight (g)", s.polyolWeightG],
+            [isAr ? "إجمالي وزن الخامة (جم)" : "Total Raw Weight (g)", s.totalRawWeightG],
+            [
+              isAr ? "نسبة الخلط" : "Mixing Ratio",
+              (() => {
+                const raw = (s.mixingRatio || "").trim();
+                if (!raw || raw.includes("%")) return raw;
+                const n = Number(raw);
+                return Number.isFinite(n) && n > 0 && n <= 2 ? `${Number((n * 100).toFixed(1))}%` : raw;
+              })(),
+            ],
+            [isAr ? "جل التبريد" : "Cooling Gel", s.coolingGel],
+          ])}
+
+          ${renderSection(isAr ? "الكسوة والحياكة" : "Cover & Sewing", [
+            [isAr ? "مكونات الكسوة الخارجية" : "Outer Cover Components", s.outerCoverComponents],
+            [isAr ? "تفاصيل الكسوة الخارجية" : "Outer Cover Details", s.outerCoverDetails],
+            [isAr ? "غلاف داخلي" : "Has Inner Cover", s.hasInnerCover],
+            [isAr ? "خواص الكسوة الداخلية" : "Inner Cover Specs", s.innerCoverSpecs],
+            [isAr ? "الألوان المتاحة" : "Available Colors", s.availableColors],
+          ])}
+
+          ${renderSection(isAr ? "الأبعاد والجودة" : "Dimensions & QC", [
+            [isAr ? "أبعاد المنتج (سم)" : "Product Dimensions (cm)", s.dimensionsCm],
+            [isAr ? "أبعاد الكرتونة (سم)" : "Carton Dimensions (cm)", s.cartonDimensionsCm],
+            [isAr ? "الوزن الصافي" : "Net Weight Spec", s.netWeightSpec],
+            [isAr ? "الوزن القائم" : "Gross Weight Spec", s.grossWeightSpec],
+            [isAr ? "العدد القياسي بالكرتونة" : "Standard Box Qty", detail.stdBoxQty],
+            [isAr ? "الانضغاط" : "Compression Spec", s.compressionSpec],
+            [isAr ? "زمن الارتداد" : "Rebound Time", s.reboundTimeSpec],
+            [isAr ? "باركود GS1" : "GS1 Barcode", s.gs1Barcode],
+          ])}
+
+          ${renderSection(isAr ? "التعبئة والشنطة" : "Packing & Bag", [
+            [isAr ? "التغليف الأولي" : "Primary Packaging", s.primaryPackaging],
+            [isAr ? "محتويات العبوة" : "Box Contents", s.boxContents],
+            [isAr ? "نوع الشنطة" : "Bag Type", s.bagType],
+            [isAr ? "أبعاد الشنطة" : "Bag Dimensions (cm)", s.bagDimensionsCm],
+            [isAr ? "خامة الشنطة" : "Bag Material", s.bagMaterial],
+            [isAr ? "تفاصيل الشنطة والبروشور" : "Bag & Brochure Details", s.bagDetails],
+          ])}
+        `
+    }
 
     ${renderSection(isAr ? "المعايير والعناية (ISO 13485)" : "ISO 13485 & Care", [
       [isAr ? "الوصف (EN)" : "Description (EN)", s.descriptionEn],

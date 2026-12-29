@@ -316,6 +316,58 @@ export function ProductSpecDetailPage() {
     setSpecForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   };
 
+  const setCustomField = (key: string, value: string) => {
+    setSpecForm((prev) =>
+      prev
+        ? { ...prev, customFields: { ...(prev.customFields || {}), [key]: value } }
+        : prev
+    );
+  };
+
+  const isShoes = detail?.categorySlug === "shoes";
+
+  function renderCustomField(
+    labelEn: string,
+    labelAr: string,
+    customKey: string,
+    type: "text" | "textarea" = "text"
+  ) {
+    const val = specForm?.customFields?.[customKey];
+    const display =
+      val === null || val === undefined || String(val).trim() === ""
+        ? "—"
+        : String(val);
+
+    return (
+      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          {isAr ? labelAr : labelEn}
+        </div>
+        {editMode ? (
+          type === "textarea" ? (
+            <textarea
+              rows={3}
+              value={String(val ?? "")}
+              onChange={(e) => setCustomField(customKey, e.target.value)}
+              className="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"
+            />
+          ) : (
+            <input
+              type="text"
+              value={String(val ?? "")}
+              onChange={(e) => setCustomField(customKey, e.target.value)}
+              className="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"
+            />
+          )
+        ) : (
+          <div className="mt-1 text-sm font-semibold text-slate-900 whitespace-pre-wrap" dir="auto">
+            {display}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   function renderField(
     labelEn: string,
     labelAr: string,
@@ -612,19 +664,30 @@ export function ProductSpecDetailPage() {
             )}
           </div>
 
-          {/* 7 Spec Tabs */}
+          {/* Spec Tabs (Tailored for Footwear vs Foam/Pillow/Mattress Products) */}
           <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3 no-print">
             {(
-              [
-                ["core", "Core & Foam", "الفوم والتركيبة"],
-                ["cover", "Cover & Sewing", "الكسوة والحياكة"],
-                ["dimensions", "Dimensions & QC", "الأبعاد والجودة"],
-                ["packing", "Packing & Bag", "التعبئة والشنطة"],
-                ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
-                ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
-                ["flowchart", "Flowchart", "خريطة التصنيع"],
-                ["brochures", "Brochures & Boxes", "البروشورات والكراتين"],
-              ] as const
+              isShoes
+                ? ([
+                    ["core", "Sole & Insole", "النعل والفرش الداخلي"],
+                    ["cover", "Upper & Stitching", "الوجه والبطانة والخياطة"],
+                    ["dimensions", "Sizes & Footwear QC", "المقاسات ومعايير الجودة"],
+                    ["packing", "Shoe Box & Packing", "العلبة والتعبئة"],
+                    ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
+                    ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
+                    ["flowchart", "Flowchart", "خريطة التصنيع"],
+                    ["brochures", "Brochures & Boxes", "البروشورات والكراتين"],
+                  ] as const)
+                : ([
+                    ["core", "Core & Foam", "الفوم والتركيبة"],
+                    ["cover", "Cover & Sewing", "الكسوة والحياكة"],
+                    ["dimensions", "Dimensions & QC", "الأبعاد والجودة"],
+                    ["packing", "Packing & Bag", "التعبئة والشنطة"],
+                    ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
+                    ["bom", `BOM (${detail.materials.length})`, `الخامات (${detail.materials.length})`],
+                    ["flowchart", "Flowchart", "خريطة التصنيع"],
+                    ["brochures", "Brochures & Boxes", "البروشورات والكراتين"],
+                  ] as const)
             ).map(([key, en, ar]) => (
               <button
                 key={key}
@@ -643,34 +706,64 @@ export function ProductSpecDetailPage() {
 
           {/* Tab Content */}
           {tab === "core" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {renderField("Isocyanate Weight (g)", "وزن الإيزوسيانات (جم)", "isocyanateWeightG", "number")}
-              {renderField("Polyol Weight (g)", "وزن البوليول (جم)", "polyolWeightG", "number")}
-              {renderField("Total Raw Weight (g)", "إجمالي وزن الخامة (جم)", "totalRawWeightG", "number")}
-              {renderField("Mixing Ratio", "نسبة الخلط", "mixingRatio")}
-              {renderField("Cooling Gel", "جل التبريد", "coolingGel")}
-            </div>
+            isShoes ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderCustomField("Outsole Material", "خامة النعل الخارجي", "outsoleMaterial", "textarea")}
+                {renderCustomField("Insole / Footbed Material", "خامة الفرش الداخلي (البوري / الباطس)", "insoleMaterial", "textarea")}
+                {renderCustomField("Sole Hardness (Shore A)", "صلابة النعل (Shore A)", "soleHardnessShoreA")}
+                {renderCustomField("Sole / Insole Thickness", "سماكة النعل والفرش", "soleThicknessMm")}
+                {renderCustomField("Adhesives & Finishing", "الكولة ومواد التشطيب", "adhesivesAndFinish", "textarea")}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderField("Isocyanate Weight (g)", "وزن الإيزوسيانات (جم)", "isocyanateWeightG", "number")}
+                {renderField("Polyol Weight (g)", "وزن البوليول (جم)", "polyolWeightG", "number")}
+                {renderField("Total Raw Weight (g)", "إجمالي وزن الخامة (جم)", "totalRawWeightG", "number")}
+                {renderField("Mixing Ratio", "نسبة الخلط", "mixingRatio")}
+                {renderField("Cooling Gel", "جل التبريد", "coolingGel")}
+              </div>
+            )
           )}
 
           {tab === "cover" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {renderField("Outer Cover Components", "مكونات الكسوة الخارجية", "outerCoverComponents")}
-              {renderField("Outer Cover Details", "تفاصيل الكسوة الخارجية", "outerCoverDetails")}
-              {renderField("Has Inner Cover", "غلاف أو كسوة داخلي", "hasInnerCover")}
-              {renderField("Inner Cover Specs", "خواص الكسوة الداخلية", "innerCoverSpecs")}
-              {renderField("Available Colors", "الألوان المتاحة", "availableColors")}
-            </div>
+            isShoes ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderCustomField("Upper Leather / Fabric", "خامة وجه الحذاء (الجلد / القماش)", "upperMaterial", "textarea")}
+                {renderCustomField("Inner Lining & Padding", "البطانة الداخلية والإسفنج", "liningMaterial", "textarea")}
+                {renderCustomField("Fasteners, Velcro & Hardware", "الإسكوتش والكلبسات والإكسسوارات", "fastenersAndHardware", "textarea")}
+                {renderCustomField("Stitching Thread & Piping", "خيوط الخياطة والشريط (BA)", "stitchingThread", "textarea")}
+                {renderField("Available Colors", "الألوان المتاحة", "availableColors")}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderField("Outer Cover Components", "مكونات الكسوة الخارجية", "outerCoverComponents")}
+                {renderField("Outer Cover Details", "تفاصيل الكسوة الخارجية", "outerCoverDetails")}
+                {renderField("Has Inner Cover", "غلاف أو كسوة داخلي", "hasInnerCover")}
+                {renderField("Inner Cover Specs", "خواص الكسوة الداخلية", "innerCoverSpecs")}
+                {renderField("Available Colors", "الألوان المتاحة", "availableColors")}
+              </div>
+            )
           )}
 
           {tab === "dimensions" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {renderField("Product Dimensions (cm)", "الأبعاد (سم)", "dimensionsCm")}
-              {renderField("Net Weight Spec", "الوزن الصافي", "netWeightSpec")}
-              {renderField("Gross Weight Spec", "الوزن الإجمالي بالكسوة", "grossWeightSpec")}
-              {renderField("Compression Spec", "الانضغاط", "compressionSpec")}
-              {renderField("Rebound Time Spec", "زمن الارتداد", "reboundTimeSpec")}
-              {renderField("GS1 Barcode", "كود الباركود (GS1)", "gs1Barcode")}
-            </div>
+            isShoes ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderCustomField("Available Size Range", "المقاسات المتاحة", "sizeRange")}
+                {renderCustomField("Fit & Closure Type", "نوع القفل والتصميم", "fitAndClosureType")}
+                {renderField("Pair Net Weight", "وزن الزوج الصافي", "netWeightSpec")}
+                {renderCustomField("Flex & Bonding QC Spec", "معيار الانثناء وقوة اللصق", "flexAndBondQc", "textarea")}
+                {renderField("GS1 Barcode", "كود الباركود (GS1)", "gs1Barcode")}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderField("Product Dimensions (cm)", "الأبعاد (سم)", "dimensionsCm")}
+                {renderField("Net Weight Spec", "الوزن الصافي", "netWeightSpec")}
+                {renderField("Gross Weight Spec", "الوزن الإجمالي بالكسوة", "grossWeightSpec")}
+                {renderField("Compression Spec", "الانضغاط", "compressionSpec")}
+                {renderField("Rebound Time Spec", "زمن الارتداد", "reboundTimeSpec")}
+                {renderField("GS1 Barcode", "كود الباركود (GS1)", "gs1Barcode")}
+              </div>
+            )
           )}
 
           {tab === "packing" && (
@@ -678,12 +771,24 @@ export function ProductSpecDetailPage() {
               {/* Carton & Box Packing */}
               <div className="space-y-2.5">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                  {isAr ? "تفاصيل الكرتون والتعبئة" : "Carton & Box Packing"}
+                  {isShoes
+                    ? isAr
+                      ? "تفاصيل علبة الحذاء والكرتونة المجمعة"
+                      : "Shoe Box & Master Carton Packing"
+                    : isAr
+                      ? "تفاصيل الكرتون والتعبئة"
+                      : "Carton & Box Packing"}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {isAr ? "عدد القطع في الكرتون (Std Box Qty)" : "Std Box Qty"}
+                      {isShoes
+                        ? isAr
+                          ? "عدد الأزواج بالكرتونة المجمعة"
+                          : "Pairs per Master Carton"
+                        : isAr
+                          ? "عدد القطع في الكرتون (Std Box Qty)"
+                          : "Std Box Qty"}
                     </div>
                     {editMode ? (
                       <input
@@ -701,23 +806,35 @@ export function ProductSpecDetailPage() {
                     )}
                   </div>
                   {renderField("Carton Dimensions (cm)", "أبعاد الكرتونة (سم)", "cartonDimensionsCm")}
-                  {renderField("Primary Packaging", "التعبئة الأولية", "primaryPackaging", "textarea")}
-                  {renderField("Box Contents", "محتويات العلبة", "boxContents", "textarea")}
+                  {renderField(
+                    isShoes ? "Shoe Box, Tissue & Labels" : "Primary Packaging",
+                    isShoes ? "علبة الحذاء وورق الزبدة والليبول" : "التعبئة الأولية",
+                    "primaryPackaging",
+                    "textarea"
+                  )}
+                  {renderField(
+                    isShoes ? "Box Contents & Insert Card" : "Box Contents",
+                    isShoes ? "محتويات العلبة والكارت التعريفي" : "محتويات العلبة",
+                    "boxContents",
+                    "textarea"
+                  )}
                 </div>
               </div>
 
-              {/* Bag Details */}
-              <div className="space-y-2.5 pt-3 border-t border-slate-200">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                  {isAr ? "تفاصيل الشنطة / الكيس" : "Bag Details"}
+              {/* Bag Details (Foam / Pillow / Seat / Mattress products only) */}
+              {!isShoes && (
+                <div className="space-y-2.5 pt-3 border-t border-slate-200">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    {isAr ? "تفاصيل الشنطة / الكيس" : "Bag Details"}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {renderField("Bag Type", "نوع الشنطة / الكيس", "bagType")}
+                    {renderField("Bag Dimensions (cm)", "أبعاد الشنطة / الكيس (سم)", "bagDimensionsCm")}
+                    {renderField("Bag Material & Thickness", "خامة وسماكة الشنطة", "bagMaterial")}
+                    {renderField("Bag & Brochure Details", "تفاصيل الشنطة والبروشور والطباعة", "bagDetails", "textarea")}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {renderField("Bag Type", "نوع الشنطة / الكيس", "bagType")}
-                  {renderField("Bag Dimensions (cm)", "أبعاد الشنطة / الكيس (سم)", "bagDimensionsCm")}
-                  {renderField("Bag Material & Thickness", "خامة وسماكة الشنطة", "bagMaterial")}
-                  {renderField("Bag & Brochure Details", "تفاصيل الشنطة والبروشور والطباعة", "bagDetails", "textarea")}
-                </div>
-              </div>
+              )}
             </div>
           )}
 
