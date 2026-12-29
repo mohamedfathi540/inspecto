@@ -26,11 +26,15 @@ import {
 } from "lucide-react";
 import {
   copyFlowchartFromProduct,
+  createFlowchartPart,
   createFlowchartStep,
+  deleteFlowchartPart,
   deleteFlowchartStep,
   deleteFlowchartStepPhoto,
   getProductFlowchart,
+  listFlowchartParts,
   listFlowchartSources,
+  renameFlowchartPart,
   reorderFlowchartSteps,
   updateFlowchartStep,
   uploadFlowchartStepPhoto,
@@ -46,6 +50,7 @@ interface PartDef {
   badgeClass: string;
   headerClass: string;
   icon: "foam" | "outer" | "inner" | "bag" | "packing";
+  isCustom?: boolean;
 }
 
 interface TemplateStep {
@@ -461,8 +466,16 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
   const isAr = useAuthStore((s) => s.locale === "ar");
   const qc = useQueryClient();
 
-  const parts = categorySlug === "shoes" ? SHOE_PARTS : STANDARD_PARTS;
-  const [selectedPart, setSelectedPart] = useState<string>(parts[0].slug);
+  const baseParts = categorySlug === "shoes" ? SHOE_PARTS : STANDARD_PARTS;
+  const [selectedPart, setSelectedPart] = useState<string>(baseParts[0].slug);
+
+  // Add / Rename / Delete flowchart part modal state
+  const [partModalOpen, setPartModalOpen] = useState(false);
+  const [editingPartDef, setEditingPartDef] = useState<PartDef | null>(null);
+  const [partLabelAr, setPartLabelAr] = useState("");
+  const [partLabelEn, setPartLabelEn] = useState("");
+  const [partError, setPartError] = useState("");
+  const [deletePartTarget, setDeletePartTarget] = useState<PartDef | null>(null);
 
   // Inline quick-add state per part
   const [quickTitle, setQuickTitle] = useState<Record<string, string>>({});
@@ -482,7 +495,7 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
   // Modal state for full add / edit step
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStep, setEditingStep] = useState<FlowchartStepRecord | null>(null);
-  const [formPart, setFormPart] = useState<string>(parts[0].slug);
+  const [formPart, setFormPart] = useState<string>(baseParts[0].slug);
   const [formNodeType, setFormNodeType] = useState<FlowchartNodeType>("process");
   const [formTitle, setFormTitle] = useState("");
   const [formDesc, setFormDesc] = useState("");
@@ -499,6 +512,38 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
     queryFn: () => getProductFlowchart(modelCode),
     enabled: Boolean(modelCode),
   });
+
+  const { data: savedParts = [] } = useQuery({
+    queryKey: ["specs", "flowchart", "parts", modelCode],
+    queryFn: () => listFlowchartParts(modelCode),
+    enabled: Boolean(modelCode),
+  });
+
+  const parts = useMemo<PartDef[]>(() => {
+    const overrides = new Map(savedParts.map((p) => [p.partSlug, p]));
+    const merged: PartDef[] = baseParts.map((bp) => {
+      const ov = overrides.get(bp.slug);
+      return ov
+        ? { ...bp, labelAr: ov.labelAr, labelEn: ov.labelEn || ov.labelAr }
+        : bp;
+    });
+    const knownSlugs = new Set(merged.map((p) => p.slug));
+    for (const sp of savedParts) {
+      if (!knownSlugs.has(sp.partSlug)) {
+        merged.push({
+          slug: sp.partSlug,
+          labelAr: sp.labelAr,
+          labelEn: sp.labelEn || sp.labelAr,
+          badgeClass: "bg-teal-50 border-teal-200 text-teal-700",
+          headerClass: "bg-teal-50 border-b border-teal-200 text-teal-700",
+          icon: "packing",
+          isCustom: true,
+        });
+        knownSlugs.add(sp.partSlug);
+      }
+    }
+    return merged;
+  }, [baseParts, savedParts]);
 
   const { data: copySources = [] } = useQuery({
     queryKey: ["specs", "flowchart", "sources"],
@@ -529,8 +574,66 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["specs", "flowchart", modelCode] });
+    qc.invalidateQueries({ queryKey: ["specs", "flowchart", "parts", modelCode] });
     qc.invalidateQueries({ queryKey: ["specs", "flowchart", "sources"] });
   };
+
+  const savePartMut = useMutation({
+    mutationFn: async () => {
+      const ar = partLabelAr.trim();
+      const en = partLabelEn.trim();
+      if (!ar && !en) {
+        throw new Error(isAr ? "يرجى إدخال اسم الخريطة" : "Please enter a flowchart name");
+      }
+      const finalAr = ar || en;
+      const finalEn = en || ar;
+      if (editingPartDef) {
+        return renameFlowchartPart(modelCode, editingPartDef.slug, {
+          labelAr: finalAr,
+          labelEn: finalEn,
+        });
+      }
+      return createFlowchartPart(modelCode, {
+        labelAr: finalAr,
+        labelEn: finalEn,
+      });
+    },
+    onSuccess: (saved) => {
+      invalidate();
+      setSelectedPart(saved.partSlug);
+      setPartModalOpen(false);
+      setEditingPartDef(null);
+      setPartError("");
+    },
+    onError: (err) => setPartError(err instanceof Error ? err.message : "Failed to save flowchart"),
+  });
+
+  const deletePartMut = useMutation({
+    mutationFn: (partSlug: string) => deleteFlowchartPart(modelCode, partSlug),
+    onSuccess: (_, deletedSlug) => {
+      invalidate();
+      if (selectedPart === deletedSlug) {
+        setSelectedPart(parts[0]?.slug || "all");
+      }
+      setDeletePartTarget(null);
+    },
+  });
+
+  function openNewPartModal() {
+    setEditingPartDef(null);
+    setPartLabelAr("");
+    setPartLabelEn("");
+    setPartError("");
+    setPartModalOpen(true);
+  }
+
+  function openRenamePartModal(part: PartDef) {
+    setEditingPartDef(part);
+    setPartLabelAr(part.labelAr);
+    setPartLabelEn(part.labelEn);
+    setPartError("");
+    setPartModalOpen(true);
+  }
 
   const quickAddMut = useMutation({
     mutationFn: async ({
@@ -823,6 +926,17 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
             </button>
           );
         })}
+
+        <Can permission="specs:manage">
+          <button
+            type="button"
+            onClick={openNewPartModal}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border border-dashed border-teal-400 bg-teal-50 hover:bg-teal-100 text-teal-700 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{isAr ? "إضافة خريطة جديدة" : "New Flowchart"}</span>
+          </button>
+        </Can>
       </div>
 
       {/* Flowchart Canvas */}
@@ -853,9 +967,32 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                     {renderPartIcon(part.icon)}
                     <span>{isAr ? part.labelAr : part.labelEn}</span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white/60 border border-current/20">
-                    {steps.length} {isAr ? "خطوة" : steps.length === 1 ? "step" : "steps"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white/60 border border-current/20">
+                      {steps.length} {isAr ? "خطوة" : steps.length === 1 ? "step" : "steps"}
+                    </span>
+                    <Can permission="specs:manage">
+                      <button
+                        type="button"
+                        onClick={() => openRenamePartModal(part)}
+                        title={isAr ? "تعديل اسم الخريطة" : "Rename flowchart"}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/60 hover:bg-white text-[11px] font-bold border border-current/20 transition no-print"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>{isAr ? "تعديل الاسم" : "Rename"}</span>
+                      </button>
+                      {part.isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletePartTarget(part)}
+                          title={isAr ? "حذف الخريطة" : "Delete flowchart"}
+                          className="p-1 rounded-lg bg-white/60 hover:bg-rose-50 text-rose-600 border border-current/20 transition no-print"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </Can>
+                  </div>
                 </div>
 
                 {/* Visual Vertical Flow */}
@@ -1490,6 +1627,131 @@ export function ProductFlowchartTab({ modelCode, categorySlug }: Props) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Rename Flowchart Part Modal */}
+      {partModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {editingPartDef
+                  ? isAr
+                    ? "تعديل اسم الخريطة"
+                    : "Rename Flowchart"
+                  : isAr
+                  ? "إضافة خريطة تصنيع جديدة"
+                  : "Add New Flowchart"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPartModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                savePartMut.mutate();
+              }}
+              className="p-5 space-y-4"
+            >
+              {partError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {partError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isAr ? "اسم الخريطة (بالعربي) *" : "Flowchart Name (Arabic) *"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  dir="rtl"
+                  value={partLabelAr}
+                  onChange={(e) => setPartLabelAr(e.target.value)}
+                  placeholder={isAr ? "مثال: تركيب السوستة أو فحص الجل..." : "e.g. تركيب الجل المبرد"}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isAr ? "اسم الخريطة (بالإنجليزي — اختياري)" : "Flowchart Name (English — optional)"}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={partLabelEn}
+                  onChange={(e) => setPartLabelEn(e.target.value)}
+                  placeholder="e.g. Cooling Gel Assembly"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPartModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+                >
+                  {isAr ? "إلغاء" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savePartMut.isPending}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold"
+                >
+                  {savePartMut.isPending
+                    ? isAr
+                      ? "جارٍ الحفظ..."
+                      : "Saving..."
+                    : editingPartDef
+                    ? isAr
+                      ? "حفظ الاسم"
+                      : "Save Name"
+                    : isAr
+                    ? "إنشاء الخريطة"
+                    : "Create Flowchart"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Custom Flowchart Confirmation Modal */}
+      {deletePartTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              {isAr ? "تأكيد حذف الخريطة" : "Delete Custom Flowchart"}
+            </h3>
+            <p className="text-xs text-slate-600">
+              {isAr
+                ? `هل تريد حذف خريطة "${deletePartTarget.labelAr}" وجميع خطواتها وصورها نهائياً؟`
+                : `Permanently delete flowchart "${deletePartTarget.labelEn}" and all of its steps and photos?`}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeletePartTarget(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+              >
+                {isAr ? "إلغاء" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                disabled={deletePartMut.isPending}
+                onClick={() => deletePartMut.mutate(deletePartTarget.slug)}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+              >
+                {isAr ? "حذف نهائياً" : "Delete"}
+              </button>
+            </div>
           </div>
         </div>
       )}

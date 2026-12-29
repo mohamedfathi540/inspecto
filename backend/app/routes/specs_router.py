@@ -12,6 +12,9 @@ from ..helpers.permissions import Permission
 from ..schemas.material_schemas import ProductBomItem, ProductBomLinkUpsert
 from ..schemas.spec_schemas import (
     FlowchartCopyRequest,
+    FlowchartPartCreate,
+    FlowchartPartRecord,
+    FlowchartPartUpdate,
     FlowchartReorderRequest,
     FlowchartSourceSummary,
     FlowchartStepCreate,
@@ -197,6 +200,64 @@ async def api_import_xlsm(
 
 
 # -------------------- Product Part Process Flowcharts --------------------
+@router.get(
+    "/products/{model_code}/flowchart/parts",
+    response_model=List[FlowchartPartRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_flowchart_parts(model_code: str):
+    return FlowchartController().list_parts(model_code)
+
+
+@router.post(
+    "/products/{model_code}/flowchart/parts",
+    response_model=FlowchartPartRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_create_flowchart_part(
+    model_code: str,
+    payload: FlowchartPartCreate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().create_part(
+        model_code, payload, actor=current_user, request=request
+    )
+
+
+@router.put(
+    "/products/{model_code}/flowchart/parts/{part_slug}",
+    response_model=FlowchartPartRecord,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_rename_flowchart_part(
+    model_code: str,
+    part_slug: str,
+    payload: FlowchartPartUpdate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().rename_part(
+        model_code, part_slug, payload, actor=current_user, request=request
+    )
+
+
+@router.delete(
+    "/products/{model_code}/flowchart/parts/{part_slug}",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_delete_flowchart_part(
+    model_code: str,
+    part_slug: str,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return FlowchartController().delete_part(
+        model_code, part_slug, actor=current_user, request=request
+    )
+
+
 @router.get(
     "/products/{model_code}/flowchart",
     response_model=List[FlowchartStepRecord],

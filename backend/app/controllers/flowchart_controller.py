@@ -20,6 +20,8 @@ from ..helpers.image_optimizer import optimize_product_image
 from ..models.flowchart_model import FlowchartModel
 from ..schemas.spec_schemas import (
     FlowchartCopyRequest,
+    FlowchartPartCreate,
+    FlowchartPartUpdate,
     FlowchartReorderRequest,
     FlowchartStepCreate,
     FlowchartStepUpdate,
@@ -334,3 +336,100 @@ class FlowchartController:
             request=request,
         )
         return self.repo.list_steps(target, part_slug=payload.partSlug)
+
+    # ── Custom & Renamed Flowchart Parts ────────────────────────────────────
+
+    def list_parts(self, model_code: str) -> List[Dict[str, Any]]:
+        clean = _sanitize_model_code(model_code)
+        if not self.repo.product_exists(clean):
+            raise HTTPException(status_code=404, detail=f"Product {clean} not found")
+        return self.repo.list_parts(clean)
+
+    def create_part(
+        self,
+        model_code: str,
+        payload: FlowchartPartCreate,
+        *,
+        actor: Dict[str, Any],
+        request: Optional[Request] = None,
+    ) -> Dict[str, Any]:
+        clean = _sanitize_model_code(model_code)
+        if not self.repo.product_exists(clean):
+            raise HTTPException(status_code=404, detail=f"Product {clean} not found")
+        new_slug = f"custom_{uuid.uuid4().hex[:8]}"
+        part = self.repo.upsert_part(
+            clean,
+            new_slug,
+            label_ar=payload.labelAr,
+            label_en=payload.labelEn or payload.labelAr,
+            is_custom=True,
+        )
+        record_audit(
+            actor=actor,
+            action=AuditAction.SPEC_UPDATED,
+            entity_type="flowchart_part",
+            entity_id=f"{clean}:{new_slug}",
+            details={"modelCode": clean, "partSlug": new_slug, "labelAr": part["labelAr"]},
+            request=request,
+        )
+        return part
+
+    def rename_part(
+        self,
+        model_code: str,
+        part_slug: str,
+        payload: FlowchartPartUpdate,
+        *,
+        actor: Dict[str, Any],
+        request: Optional[Request] = None,
+    ) -> Dict[str, Any]:
+        clean = _sanitize_model_code(model_code)
+        if not self.repo.product_exists(clean):
+            raise HTTPException(status_code=404, detail=f"Product {clean} not found")
+        clean_part = re.sub(r"[^a-z0-9_-]", "", (part_slug or "").strip().lower())
+        if not clean_part:
+            raise HTTPException(status_code=400, detail="Invalid flowchart part slug")
+        is_custom = clean_part.startswith("custom_")
+        part = self.repo.upsert_part(
+            clean,
+            clean_part,
+            label_ar=payload.labelAr,
+            label_en=payload.labelEn or payload.labelAr,
+            is_custom=is_custom,
+        )
+        record_audit(
+            actor=actor,
+            action=AuditAction.SPEC_UPDATED,
+            entity_type="flowchart_part",
+            entity_id=f"{clean}:{clean_part}",
+            details={"modelCode": clean, "partSlug": clean_part, "labelAr": part["labelAr"]},
+            request=request,
+        )
+        return part
+
+    def delete_part(
+        self,
+        model_code: str,
+        part_slug: str,
+        *,
+        actor: Dict[str, Any],
+        request: Optional[Request] = None,
+    ) -> Dict[str, Any]:
+        clean = _sanitize_model_code(model_code)
+        if not self.repo.product_exists(clean):
+            raise HTTPException(status_code=404, detail=f"Product {clean} not found")
+        clean_part = re.sub(r"[^a-z0-9_-]", "", (part_slug or "").strip().lower())
+        if not clean_part.startswith("custom_"):
+            raise HTTPException(status_code=400, detail="Only custom flowcharts can be deleted")
+        old_photos = self.repo.delete_part(clean, clean_part)
+        for p in old_photos:
+            _try_unlink(p)
+        record_audit(
+            actor=actor,
+            action=AuditAction.SPEC_UPDATED,
+            entity_type="flowchart_part",
+            entity_id=f"{clean}:{clean_part}",
+            details={"modelCode": clean, "partSlug": clean_part, "deleted": True},
+            request=request,
+        )
+        return {"deleted": True, "partSlug": clean_part}

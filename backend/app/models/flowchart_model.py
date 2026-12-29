@@ -404,3 +404,123 @@ class FlowchartModel:
         finally:
             conn.close()
         return old_photos
+
+    # ── Custom & Renamed Flowchart Parts ────────────────────────────────────
+
+    def list_parts(self, model_code: str) -> List[Dict[str, Any]]:
+        clean = _clean_model_code(model_code)
+        if not clean:
+            return []
+        conn = get_conn()
+        rows = conn.execute(
+            """
+            SELECT * FROM product_flowchart_parts
+            WHERE model_code = ?
+            ORDER BY sort_order ASC, part_slug ASC
+            """,
+            (clean,),
+        ).fetchall()
+        conn.close()
+        return [
+            {
+                "modelCode": r["model_code"],
+                "partSlug": r["part_slug"],
+                "labelAr": r["label_ar"],
+                "labelEn": r["label_en"] or r["label_ar"],
+                "sortOrder": int(r["sort_order"] or 100),
+                "isCustom": bool(r["is_custom"]),
+                "updatedAt": r["updated_at"] or "",
+            }
+            for r in rows
+        ]
+
+    def upsert_part(
+        self,
+        model_code: str,
+        part_slug: str,
+        *,
+        label_ar: str,
+        label_en: str = "",
+        is_custom: bool = False,
+        sort_order: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        clean = _clean_model_code(model_code)
+        clean_part = _clean_part_slug(part_slug)
+        if not clean or not clean_part:
+            raise ValueError("Invalid model code or part slug")
+        now_iso = datetime.now(timezone.utc).isoformat()
+        final_ar = label_ar.strip()
+        final_en = (label_en or "").strip() or final_ar
+        conn = get_conn()
+        try:
+            cur = conn.cursor()
+            if sort_order is None:
+                existing = cur.execute(
+                    "SELECT sort_order, is_custom FROM product_flowchart_parts WHERE model_code = ? AND part_slug = ?",
+                    (clean, clean_part),
+                ).fetchone()
+                if existing:
+                    final_order = int(existing["sort_order"])
+                    final_custom = int(existing["is_custom"])
+                else:
+                    max_row = cur.execute(
+                        "SELECT COALESCE(MAX(sort_order), 100) FROM product_flowchart_parts WHERE model_code = ?",
+                        (clean,),
+                    ).fetchone()
+                    final_order = int(max_row[0]) + 1
+                    final_custom = 1 if is_custom else 0
+            else:
+                final_order = int(sort_order)
+                final_custom = 1 if is_custom else 0
+
+            cur.execute(
+                """
+                INSERT INTO product_flowchart_parts (
+                    model_code, part_slug, label_ar, label_en, sort_order, is_custom, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(model_code, part_slug) DO UPDATE SET
+                    label_ar = excluded.label_ar,
+                    label_en = excluded.label_en,
+                    updated_at = excluded.updated_at
+                """,
+                (clean, clean_part, final_ar, final_en, final_order, final_custom, now_iso),
+            )
+            conn.commit()
+            r = cur.execute(
+                "SELECT * FROM product_flowchart_parts WHERE model_code = ? AND part_slug = ?",
+                (clean, clean_part),
+            ).fetchone()
+            return {
+                "modelCode": r["model_code"],
+                "partSlug": r["part_slug"],
+                "labelAr": r["label_ar"],
+                "labelEn": r["label_en"] or r["label_ar"],
+                "sortOrder": int(r["sort_order"] or 100),
+                "isCustom": bool(r["is_custom"]),
+                "updatedAt": r["updated_at"] or "",
+            }
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def delete_part(self, model_code: str, part_slug: str) -> List[str]:
+        """Delete custom part metadata and any steps belonging to that part; returns old step photo paths."""
+        old_photos = self.clear_steps(model_code, part_slug=part_slug)
+        clean = _clean_model_code(model_code)
+        clean_part = _clean_part_slug(part_slug)
+        conn = get_conn()
+        try:
+            conn.execute(
+                "DELETE FROM product_flowchart_parts WHERE model_code = ? AND part_slug = ?",
+                (clean, clean_part),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return old_photos

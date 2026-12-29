@@ -362,6 +362,17 @@ def init_db() -> None:
 
         CREATE INDEX IF NOT EXISTS ix_flowchart_model_part ON product_flowchart_steps(model_code, part_slug, step_order);
 
+        CREATE TABLE IF NOT EXISTS product_flowchart_parts (
+            model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
+            part_slug TEXT NOT NULL,
+            label_ar TEXT NOT NULL,
+            label_en TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 100,
+            is_custom INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (model_code, part_slug)
+        );
+
         CREATE TABLE IF NOT EXISTS product_brochures (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,

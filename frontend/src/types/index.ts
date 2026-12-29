@@ -168,6 +168,16 @@ export interface FlowchartSourceSummary {
   parts: string[];
 }
 
+export interface FlowchartPartRecord {
+  modelCode: string;
+  partSlug: string;
+  labelAr: string;
+  labelEn: string;
+  sortOrder: number;
+  isCustom: boolean;
+  updatedAt: string;
+}
+
 export type BrochureBrand = "HT" | "MAX";
 export type BrochureDocType = "brochure" | "box";
 

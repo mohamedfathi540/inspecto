@@ -2,6 +2,7 @@ import { apiClient } from "./client";
 import type {
   BrochureBrand,
   BrochureDocType,
+  FlowchartPartRecord,
   FlowchartSourceSummary,
   FlowchartStepPayload,
   FlowchartStepRecord,
@@ -188,6 +189,46 @@ export async function reorderFlowchartSteps(
   const res = await apiClient.put<FlowchartStepRecord[]>(
     `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/reorder`,
     { partSlug, stepIds }
+  );
+  return res.data;
+}
+
+export async function listFlowchartParts(modelCode: string): Promise<FlowchartPartRecord[]> {
+  const res = await apiClient.get<FlowchartPartRecord[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/parts`
+  );
+  return res.data;
+}
+
+export async function createFlowchartPart(
+  modelCode: string,
+  payload: { labelAr: string; labelEn?: string }
+): Promise<FlowchartPartRecord> {
+  const res = await apiClient.post<FlowchartPartRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/parts`,
+    payload
+  );
+  return res.data;
+}
+
+export async function renameFlowchartPart(
+  modelCode: string,
+  partSlug: string,
+  payload: { labelAr: string; labelEn?: string }
+): Promise<FlowchartPartRecord> {
+  const res = await apiClient.put<FlowchartPartRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/parts/${encodeURIComponent(partSlug)}`,
+    payload
+  );
+  return res.data;
+}
+
+export async function deleteFlowchartPart(
+  modelCode: string,
+  partSlug: string
+): Promise<{ deleted: boolean; partSlug: string }> {
+  const res = await apiClient.delete<{ deleted: boolean; partSlug: string }>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/flowchart/parts/${encodeURIComponent(partSlug)}`
   );
   return res.data;
 }

@@ -174,6 +174,26 @@ class FlowchartSourceSummary(BaseModel):
     parts: List[str] = Field(default_factory=list)
 
 
+class FlowchartPartRecord(BaseModel):
+    modelCode: str
+    partSlug: str
+    labelAr: str
+    labelEn: str = ""
+    sortOrder: int = 100
+    isCustom: bool = True
+    updatedAt: str = ""
+
+
+class FlowchartPartCreate(BaseModel):
+    labelAr: str = Field(..., min_length=1, max_length=120)
+    labelEn: str = Field(default="", max_length=120)
+
+
+class FlowchartPartUpdate(BaseModel):
+    labelAr: str = Field(..., min_length=1, max_length=120)
+    labelEn: str = Field(default="", max_length=120)
+
+
 BrochureBrand = Literal["HT", "MAX"]
 BrochureDocType = Literal["brochure", "box"]
 
