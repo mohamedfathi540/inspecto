@@ -326,6 +326,55 @@ export function ProductSpecDetailPage() {
 
   const isShoes = detail?.categorySlug === "shoes";
 
+  const gs1BarcodeImgUrl =
+    typeof specForm?.customFields?.gs1BarcodeImageUrl === "string"
+      ? specForm.customFields.gs1BarcodeImageUrl
+      : "";
+
+  function renderGs1BarcodeCard() {
+    const textVal = String(specForm?.gs1Barcode ?? "").trim();
+    return (
+      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 sm:col-span-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          {isAr ? "كود الباركود (GS1)" : "GS1 Barcode"}
+        </div>
+        {gs1BarcodeImgUrl && (
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <a
+              href={gs1BarcodeImgUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={isAr ? "فتح صورة الباركود بحجم كامل" : "Open full-size barcode image"}
+              className="inline-block p-2.5 rounded-xl border border-slate-200 shadow-xs hover:border-blue-400 transition"
+              style={{ backgroundColor: "#ffffff" }}
+            >
+              <img
+                src={gs1BarcodeImgUrl}
+                alt={`GS1 Barcode ${detail?.code || ""}`}
+                className="max-h-24 w-auto object-contain block"
+              />
+            </a>
+          </div>
+        )}
+        {editMode ? (
+          <input
+            type="text"
+            value={textVal}
+            onChange={(e) => setSpecField("gs1Barcode", e.target.value)}
+            placeholder={isAr ? "رقم الباركود النصي (اختياري)..." : "Numeric GS1 barcode (optional)..."}
+            className="mt-2 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-mono"
+          />
+        ) : (
+          (!gs1BarcodeImgUrl || textVal) && (
+            <div className="mt-1.5 text-sm font-mono font-semibold text-slate-900">
+              {textVal || "—"}
+            </div>
+          )
+        )}
+      </div>
+    );
+  }
+
   function renderCustomField(
     labelEn: string,
     labelAr: string,
@@ -752,7 +801,7 @@ export function ProductSpecDetailPage() {
                 {renderCustomField("Fit & Closure Type", "نوع القفل والتصميم", "fitAndClosureType")}
                 {renderField("Pair Net Weight", "وزن الزوج الصافي", "netWeightSpec")}
                 {renderCustomField("Flex & Bonding QC Spec", "معيار الانثناء وقوة اللصق", "flexAndBondQc", "textarea")}
-                {renderField("GS1 Barcode", "كود الباركود (GS1)", "gs1Barcode")}
+                {renderGs1BarcodeCard()}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -761,7 +810,7 @@ export function ProductSpecDetailPage() {
                 {renderField("Gross Weight Spec", "الوزن الإجمالي بالكسوة", "grossWeightSpec")}
                 {renderField("Compression Spec", "الانضغاط", "compressionSpec")}
                 {renderField("Rebound Time Spec", "زمن الارتداد", "reboundTimeSpec")}
-                {renderField("GS1 Barcode", "كود الباركود (GS1)", "gs1Barcode")}
+                {renderGs1BarcodeCard()}
               </div>
             )
           )}
