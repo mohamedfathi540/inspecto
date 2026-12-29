@@ -326,10 +326,13 @@ export function ProductSpecDetailPage() {
 
   const isShoes = detail?.categorySlug === "shoes";
 
-  const gs1BarcodeImgUrl =
+  const rawGs1BarcodeImgUrl =
     typeof specForm?.customFields?.gs1BarcodeImageUrl === "string"
       ? specForm.customFields.gs1BarcodeImageUrl
       : "";
+  const gs1BarcodeImgUrl = rawGs1BarcodeImgUrl
+    ? `${rawGs1BarcodeImgUrl}${rawGs1BarcodeImgUrl.includes("?") ? "&" : "?"}v=2`
+    : "";
 
   function renderGs1BarcodeCard() {
     const textVal = String(specForm?.gs1Barcode ?? "").trim();
@@ -345,7 +348,7 @@ export function ProductSpecDetailPage() {
               target="_blank"
               rel="noreferrer"
               title={isAr ? "فتح صورة الباركود بحجم كامل" : "Open full-size barcode image"}
-              className="inline-block p-2.5 rounded-xl border border-slate-200 shadow-xs hover:border-blue-400 transition"
+              className="inline-block p-2.5 rounded-xl border border-blue-200 shadow-xs hover:border-blue-400 transition"
               style={{ backgroundColor: "#ffffff" }}
             >
               <img

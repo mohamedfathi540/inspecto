@@ -382,7 +382,7 @@ export function printProductSpecSheet(detail: ProductFullDetailResponse, isAr: b
           <div class="sec avoid-break">
             <h3>${isAr ? "باركود المنتج (GS1)" : "Product GS1 Barcode"}</h3>
             <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;padding:10px;display:inline-block;">
-              <img src="${escapeHtml(s.customFields.gs1BarcodeImageUrl)}" alt="GS1 Barcode" style="max-height:80px;width:auto;display:block;" />
+              <img src="${escapeHtml(`${s.customFields.gs1BarcodeImageUrl}?v=2`)}" alt="GS1 Barcode" style="max-height:80px;width:auto;display:block;" />
             </div>
           </div>
         `
