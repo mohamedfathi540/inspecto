@@ -10,7 +10,7 @@ export type ThemeMode = "light" | "dark";
 function applyDocumentLocale(locale: Locale) {
   if (typeof document !== "undefined") {
     document.documentElement.lang = locale;
-    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+    document.documentElement.dir = "ltr";
   }
 }
 
