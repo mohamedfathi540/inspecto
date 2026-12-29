@@ -285,29 +285,124 @@ html.dark .hover\:bg-emerald-100:hover {
   background-color: rgba(16, 185, 129, 0.34) !important;
 }
 
-/* Keep printed barcodes & control sheets high-contrast black-on-white even in dark mode */
+/* Keep ALL printed pages, spec sheets, barcodes & control sheets crisp black-on-white in both Light & Dark mode */
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-shadow: none !important;
+  }
+
   .no-print {
     display: none !important;
   }
+
   .print-only {
     display: block !important;
   }
+
+  /* Prevent Chromium flex / min-h-screen / overflow-hidden blank-page print bug */
+  html,
+  body,
+  #root,
   html.dark body,
-  body {
+  html.dark .min-h-screen,
+  html.dark .min-h-screen.bg-slate-50,
+  html:not(.dark) body,
+  html:not(.dark) .min-h-screen,
+  html:not(.dark) .min-h-screen.bg-slate-50,
+  main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #0f172a !important;
   }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .overflow-hidden,
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  /* Reset dark-mode surfaces to crisp white */
   html.dark .bg-white,
-  html.dark .bg-slate-50 {
+  html.dark .bg-slate-50,
+  html.dark .bg-slate-50\/50,
+  html.dark .bg-slate-50\/60,
+  html.dark .bg-slate-50\/70,
+  html.dark .bg-slate-50\/80,
+  html.dark .bg-slate-50\/90,
+  html.dark .bg-slate-100,
+  html.dark .bg-slate-100\/60,
+  html.dark .bg-slate-100\/80,
+  html.dark .bg-slate-200 {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #0f172a !important;
   }
+
+  /* Reset dark-mode light text to dark readable ink */
   html.dark .text-slate-900,
   html.dark .text-slate-800,
-  html.dark .text-slate-700 {
+  html.dark .text-slate-700,
+  html.dark .text-slate-600,
+  html.dark .text-slate-500,
+  html.dark .text-slate-400,
+  html.dark .text-indigo-700,
+  html.dark .text-indigo-600,
+  html.dark .text-blue-700,
+  html.dark .text-blue-600,
+  html.dark .text-emerald-700,
+  html.dark .text-emerald-600,
+  html.dark .text-amber-700,
+  html.dark .text-amber-600,
+  html.dark .text-rose-700,
+  html.dark .text-rose-600 {
     color: #0f172a !important;
   }
+
+  html.dark .border-slate-100,
+  html.dark .border-slate-200,
+  html.dark .border-slate-300,
+  html.dark .border-blue-200,
+  html.dark .border-indigo-200,
+  html.dark .border-emerald-200,
+  html.dark .border-amber-200,
+  html.dark .border-rose-200 {
+    border-color: #cbd5e1 !important;
+  }
+
+  html.dark .bg-blue-50,
+  html.dark .bg-indigo-50,
+  html.dark .bg-emerald-50,
+  html.dark .bg-amber-50,
+  html.dark .bg-rose-50 {
+    background-color: #f8fafc !important;
+  }
+
+  /* Keep dark pill badges readable */
+  html.dark .bg-slate-900,
+  .bg-slate-900 {
+    background-color: #0f172a !important;
+    color: #ffffff !important;
+  }
+
+  /* Avoid awkward page splits inside rows & barcode cards */
+  tr,
+  svg,
+  img {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   @page {
     size: A4;
     margin: 10mm;

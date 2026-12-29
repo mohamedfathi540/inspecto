@@ -84,7 +84,7 @@ export function ControlSheetPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {["All", "Foam", "Memory Foam", "Micro Fiber", "GEL"].map((mat) => (
+            {["All", "Foam", "Memory Foam", "Micro Fiber", "GEL", "Leather / Footwear"].map((mat) => (
               <button
                 key={mat}
                 type="button"
