@@ -804,28 +804,118 @@ export function FoamBoxesPage() {
       {boxPrintQueue.length > 0 && (
         <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
           <div className="flex items-center justify-between no-print">
-            <span className="font-bold text-sm">Box Label Print Queue ({boxPrintQueue.length})</span>
-            <button
-              type="button"
-              onClick={() =>
-                printDomElement(boxQueueRef.current, {
-                  title: `Inspecto Box Labels (${boxPrintQueue.length})`,
-                  extraCss: `.box-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; } .box-item { border: 1.5px solid #0f172a; border-radius: 8px; padding: 10px; text-align: center; break-inside: avoid; } .box-title { font-weight: 800; font-size: 13px; margin-bottom: 6px; }`,
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print Box Labels</span>
-            </button>
+            <span className="font-bold text-sm">
+              Box Label Print Queue — 100×70 mm ({boxPrintQueue.length})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBoxPrintQueue([])}
+                className="text-xs font-semibold text-slate-500 hover:text-rose-600"
+              >
+                Clear Queue
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  printDomElement(boxQueueRef.current, {
+                    title: `Inspecto Box Labels 100x70mm (${boxPrintQueue.length})`,
+                    pageSize: "100mm 70mm",
+                    pageMargin: "0",
+                    sheetWidth: "100mm",
+                    extraCss: `
+                      .box-grid { display: block !important; margin: 0; padding: 0; }
+                      .box-item {
+                        width: 100mm;
+                        height: 70mm;
+                        padding: 3.5mm 4mm;
+                        margin: 0;
+                        border: 0 !important;
+                        border-radius: 0 !important;
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        justify-content: space-between;
+                        text-align: center;
+                        overflow: hidden;
+                        page-break-after: always;
+                        break-after: page;
+                        background: #ffffff !important;
+                        color: #000000 !important;
+                      }
+                      .box-item:last-child { page-break-after: auto; break-after: auto; }
+                      .box-head {
+                        width: 100%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        border-bottom: 1.5px solid #000000;
+                        padding-bottom: 1.5mm;
+                        font-weight: 800;
+                        font-size: 11pt;
+                        color: #000000;
+                      }
+                      .box-grade {
+                        border: 1.5px solid #000000;
+                        border-radius: 3px;
+                        padding: 0.5mm 2.5mm;
+                        font-size: 10pt;
+                        font-weight: 900;
+                      }
+                      .box-name {
+                        width: 100%;
+                        font-size: 9.5pt;
+                        font-weight: 700;
+                        color: #111827;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                      }
+                      .box-item svg {
+                        width: 90mm !important;
+                        max-height: 30mm !important;
+                        height: auto !important;
+                      }
+                      .box-meta {
+                        width: 100%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        border-top: 1px solid #000000;
+                        padding-top: 1.5mm;
+                        font-size: 9pt;
+                        font-weight: 700;
+                        color: #000000;
+                      }
+                    `,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Box Labels (100×70 mm)</span>
+              </button>
+            </div>
           </div>
           <div ref={boxQueueRef} className="box-grid grid grid-cols-1 sm:grid-cols-2 gap-3">
             {boxPrintQueue.map((b) => (
-              <div key={b.boxBarcode} className="box-item border border-slate-300 rounded-xl p-3 bg-white text-center space-y-1">
-                <div className="box-title font-extrabold text-sm text-slate-900">
-                  {b.modelCode} — {b.piecesQty} pcs ({b.grade})
+              <div key={b.boxBarcode} className="box-item border border-slate-300 rounded-xl p-3 bg-white text-center space-y-1.5">
+                <div className="box-head flex items-center justify-between border-b border-slate-200 pb-1">
+                  <span className="font-extrabold text-sm text-slate-900">
+                    {b.modelCode} — {b.piecesQty} pcs
+                  </span>
+                  <span className="box-grade px-2 py-0.5 rounded bg-slate-100 text-xs font-extrabold text-slate-900">
+                    {b.grade}
+                  </span>
                 </div>
-                <Code128Barcode value={b.boxBarcode} height={42} />
+                <div className="box-name text-xs font-semibold text-slate-700 truncate">
+                  {b.nameEn}{b.nameAr ? ` · ${b.nameAr}` : ""}
+                </div>
+                <Code128Barcode value={b.boxBarcode} height={54} />
+                <div className="box-meta flex items-center justify-between text-[11px] font-bold text-slate-700 border-t border-slate-200 pt-1">
+                  <span>Date: {b.packDate}</span>
+                  <span>Batch: {b.productionNumber || "—"}</span>
+                </div>
               </div>
             ))}
           </div>
@@ -853,16 +943,30 @@ export function FoamBoxesPage() {
                 <td className="p-3">{b.packDate}</td>
                 <td className="p-3">{b.productionNumber || "—"}</td>
                 <td className="p-3 text-end">
-                  <Can permission="boxes:manage">
+                  <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => delMut.mutate(b.boxBarcode)}
-                      className="p-1 rounded text-rose-600 hover:bg-rose-50"
-                      title="Delete box label"
+                      onClick={() =>
+                        setBoxPrintQueue((prev) =>
+                          prev.some((x) => x.boxBarcode === b.boxBarcode) ? prev : [b, ...prev]
+                        )
+                      }
+                      className="p-1 rounded text-blue-600 hover:bg-blue-50"
+                      title="Add to 100×70 mm print queue"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Printer className="w-3.5 h-3.5" />
                     </button>
-                  </Can>
+                    <Can permission="boxes:manage">
+                      <button
+                        type="button"
+                        onClick={() => delMut.mutate(b.boxBarcode)}
+                        className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                        title="Delete box label"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </Can>
+                  </div>
                 </td>
               </tr>
             ))}
