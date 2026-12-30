@@ -200,6 +200,19 @@ export interface ProductBrochureRecord {
   createdAt: string;
 }
 
+export interface ProductPatternRecord {
+  id: number;
+  modelCode: string;
+  title: string;
+  partLabel: string;
+  svgUrl: string;
+  originalFilename: string;
+  fileSizeBytes: number;
+  notes: string;
+  uploadedBy: string;
+  createdAt: string;
+}
+
 export interface SectionFieldDef {
   key: string;
   labelEn: string;

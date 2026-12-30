@@ -217,6 +217,19 @@ class ProductBrochureRecord(BaseModel):
     createdAt: str
 
 
+class ProductPatternRecord(BaseModel):
+    id: int
+    modelCode: str
+    title: str
+    partLabel: str = "الكسوة الخارجية"
+    svgUrl: str
+    originalFilename: str = ""
+    fileSizeBytes: int = 0
+    notes: str = ""
+    uploadedBy: str = ""
+    createdAt: str
+
+
 class SpecImportSummary(BaseModel):
     categorySlug: str
     modelsCreated: int = 0

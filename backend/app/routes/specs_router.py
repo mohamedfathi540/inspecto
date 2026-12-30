@@ -7,6 +7,7 @@ from ..controllers.auth_dependencies import get_current_user, require_permission
 from ..controllers.brochure_controller import BrochureController
 from ..controllers.flowchart_controller import FlowchartController
 from ..controllers.material_controller import MaterialController
+from ..controllers.pattern_controller import PatternController
 from ..controllers.spec_controller import SpecController
 from ..helpers.permissions import Permission
 from ..schemas.material_schemas import ProductBomItem, ProductBomLinkUpsert
@@ -24,6 +25,7 @@ from ..schemas.spec_schemas import (
     ProductCategoryRecord,
     ProductCreateWithSpecRequest,
     ProductFullDetailResponse,
+    ProductPatternRecord,
     ProductPhotoRecord,
     ProductSummaryCard,
     SpecImportSummary,
@@ -461,4 +463,57 @@ def api_delete_product_brochure(
 ):
     return BrochureController().delete_version(
         model_code, brochure_id, actor=current_user, request=request
+    )
+
+
+# ── Fabric Cutting Patterns (SVG) ────────────────────────────────────────────
+
+
+@router.get(
+    "/products/{model_code}/patterns",
+    response_model=List[ProductPatternRecord],
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_list_product_patterns(model_code: str):
+    return PatternController().list_patterns(model_code)
+
+
+@router.post(
+    "/products/{model_code}/patterns",
+    response_model=ProductPatternRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+async def api_upload_product_pattern(
+    model_code: str,
+    request: Request,
+    file: UploadFile = File(...),
+    title: str = Form(""),
+    partLabel: str = Form("الكسوة الخارجية"),
+    notes: str = Form(""),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return await PatternController().upload_pattern(
+        model_code,
+        file=file,
+        title=title,
+        part_label=partLabel,
+        notes=notes,
+        actor=current_user,
+        request=request,
+    )
+
+
+@router.delete(
+    "/products/{model_code}/patterns/{pattern_id}",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_delete_product_pattern(
+    model_code: str,
+    pattern_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    return PatternController().delete_pattern(
+        model_code, pattern_id, actor=current_user, request=request
     )

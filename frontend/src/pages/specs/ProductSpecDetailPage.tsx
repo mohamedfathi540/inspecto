@@ -32,6 +32,7 @@ import {
 import { Can } from "@/components/auth/Can";
 import { ProductBrochuresTab } from "@/components/specs/ProductBrochuresTab";
 import { ProductFlowchartTab } from "@/components/specs/ProductFlowchartTab";
+import { ProductPatternsTab } from "@/components/specs/ProductPatternsTab";
 import { printProductSpecSheet } from "@/lib/printHelper";
 import { useAuthStore } from "@/stores/authStore";
 import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
@@ -39,6 +40,7 @@ import type { ProductBomLinkUpsert, ProductSpecPayload } from "@/types";
 type SpecTab =
   | "core"
   | "cover"
+  | "patterns"
   | "dimensions"
   | "packing"
   | "regulatory"
@@ -723,6 +725,7 @@ export function ProductSpecDetailPage() {
                 ? ([
                     ["core", "Sole & Insole", "النعل والفرش الداخلي"],
                     ["cover", "Upper & Stitching", "الوجه والبطانة والخياطة"],
+                    ["patterns", "Cutting Patterns (SVG)", "باترونات القص (SVG)"],
                     ["dimensions", "Sizes & Footwear QC", "المقاسات ومعايير الجودة"],
                     ["packing", "Shoe Box & Packing", "العلبة والتعبئة"],
                     ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
@@ -733,6 +736,7 @@ export function ProductSpecDetailPage() {
                 : ([
                     ["core", "Core & Foam", "الفوم والتركيبة"],
                     ["cover", "Cover & Sewing", "الكسوة والحياكة"],
+                    ["patterns", "Cutting Patterns (SVG)", "باترونات القص (SVG)"],
                     ["dimensions", "Dimensions & QC", "الأبعاد والجودة"],
                     ["packing", "Packing & Bag", "التعبئة والشنطة"],
                     ["regulatory", "ISO 13485 & Care", "المعايير والعناية"],
@@ -1166,6 +1170,13 @@ export function ProductSpecDetailPage() {
                 </div>
               )}
             </div>
+          )}
+
+          {tab === "patterns" && (
+            <ProductPatternsTab
+              modelCode={detail.code}
+              productName={isAr ? detail.nameAr || detail.nameEn : detail.nameEn}
+            />
           )}
 
           {tab === "flowchart" && (

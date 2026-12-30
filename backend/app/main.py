@@ -75,12 +75,16 @@ def serve_uploaded_media(file_path: str, download: str | None = None):
     if not str(candidate).startswith(root_str) or not candidate.is_file():
         raise HTTPException(status_code=404, detail="Media file not found")
     media_type, _ = mimetypes.guess_type(str(candidate))
-    if media_type not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
+    if candidate.suffix.lower() == ".svg":
+        media_type = "image/svg+xml"
+    if media_type not in ("image/jpeg", "image/png", "image/webp", "application/pdf", "image/svg+xml"):
         raise HTTPException(status_code=403, detail="Unsupported media type")
     headers = {
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
     }
+    if media_type == "image/svg+xml":
+        headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
     if download:
         safe_name = "".join(c for c in download if c.isalnum() or c in (" ", ".", "_", "-")).strip() or candidate.name
         headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'

@@ -396,6 +396,21 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS ix_brochures_model_brand ON product_brochures(model_code, brand, is_current);
         CREATE INDEX IF NOT EXISTS ix_brochures_sha ON product_brochures(sha256);
 
+        CREATE TABLE IF NOT EXISTS product_patterns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            model_code TEXT NOT NULL REFERENCES product_models(code) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            part_label TEXT NOT NULL DEFAULT 'الكسوة الخارجية',
+            file_path TEXT NOT NULL,
+            original_filename TEXT NOT NULL DEFAULT '',
+            file_size_bytes INTEGER NOT NULL DEFAULT 0,
+            notes TEXT NOT NULL DEFAULT '',
+            uploaded_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_patterns_model ON product_patterns(model_code);
+
         CREATE TABLE IF NOT EXISTS material_iqc_templates (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             material_id INTEGER UNIQUE NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,

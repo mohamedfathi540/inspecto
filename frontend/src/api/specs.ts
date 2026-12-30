@@ -11,6 +11,7 @@ import type {
   ProductBrochureRecord,
   ProductCategoryRecord,
   ProductFullDetailResponse,
+  ProductPatternRecord,
   ProductPhotoRecord,
   ProductSpecPayload,
   ProductSummaryCard,
@@ -339,4 +340,38 @@ export async function deleteProductBrochure(
   await apiClient.delete(
     `/v1/specs/products/${encodeURIComponent(modelCode)}/brochures/${brochureId}`
   );
+}
+
+// -------------------- Fabric Cutting Patterns (SVG) --------------------
+export async function getProductPatterns(modelCode: string): Promise<ProductPatternRecord[]> {
+  const res = await apiClient.get<ProductPatternRecord[]>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/patterns`
+  );
+  return res.data;
+}
+
+export async function uploadProductPattern(
+  modelCode: string,
+  payload: { file: File; title: string; partLabel: string; notes: string }
+): Promise<ProductPatternRecord> {
+  const form = new FormData();
+  form.append("file", payload.file);
+  form.append("title", payload.title);
+  form.append("partLabel", payload.partLabel);
+  form.append("notes", payload.notes);
+  const res = await apiClient.post<ProductPatternRecord>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/patterns`,
+    form
+  );
+  return res.data;
+}
+
+export async function deleteProductPattern(
+  modelCode: string,
+  patternId: number
+): Promise<{ deleted: boolean; id: number }> {
+  const res = await apiClient.delete<{ deleted: boolean; id: number }>(
+    `/v1/specs/products/${encodeURIComponent(modelCode)}/patterns/${patternId}`
+  );
+  return res.data;
 }
