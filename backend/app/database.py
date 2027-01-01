@@ -35,6 +35,7 @@ DEFAULT_PRODUCT_CATEGORIES = [
     ("seats", "Seats", "المقاعد الطبية", "Seat cushions, coccyx rings, and wheelchair pads", 3),
     ("support", "Support", "مساند الظهر والدعم", "Lumbar, leg, knee, neck, and positioning supports", 4),
     ("shoes", "Shoes", "الأحذية الطبية", "Diabetic shoes, sandals, clogs, slippers, and cast sandals", 5),
+    ("bedding", "Bedding", "المفروشات", "Hospital bed sheets, blankets, and waterproof mattress protectors", 6),
 ]
 
 DEFAULT_FACTORY_SECTIONS = [
