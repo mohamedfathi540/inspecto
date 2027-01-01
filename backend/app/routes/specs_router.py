@@ -517,3 +517,23 @@ def api_delete_product_pattern(
     return PatternController().delete_pattern(
         model_code, pattern_id, actor=current_user, request=request
     )
+
+
+@router.get(
+    "/nestor-sync/status",
+    dependencies=[Depends(require_permission(Permission.SPECS_VIEW))],
+)
+def api_nestor_sync_status():
+    from ..services.nestor_pattern_sync import get_nestor_sync_status
+
+    return get_nestor_sync_status()
+
+
+@router.post(
+    "/nestor-sync",
+    dependencies=[Depends(require_permission(Permission.SPECS_MANAGE))],
+)
+def api_trigger_nestor_sync():
+    from ..services.nestor_pattern_sync import sync_patterns_from_nestor
+
+    return sync_patterns_from_nestor(force=True)

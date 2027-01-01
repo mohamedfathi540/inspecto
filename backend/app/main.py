@@ -1,3 +1,4 @@
+import asyncio
 import mimetypes
 import os
 from contextlib import asynccontextmanager
@@ -20,6 +21,7 @@ from .routes.models_router import router as models_router
 from .routes.pieces_router import router as pieces_router
 from .routes.reports_router import router as reports_router
 from .routes.specs_router import router as specs_router
+from .services.nestor_pattern_sync import nestor_sync_watcher_loop
 
 settings = get_settings()
 
@@ -28,7 +30,16 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     init_db()
     AuthController().ensure_initial_admin()
-    yield
+    stop_event = asyncio.Event()
+    watcher_task = asyncio.create_task(nestor_sync_watcher_loop(stop_event))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        try:
+            await asyncio.wait_for(watcher_task, timeout=3.0)
+        except Exception:
+            watcher_task.cancel()
 
 
 app = FastAPI(title="Inspecto Platform API", version="3.0.0", lifespan=lifespan)

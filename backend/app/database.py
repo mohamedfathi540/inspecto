@@ -472,8 +472,11 @@ def init_db() -> None:
     _ensure_column(cur, "product_specifications", "bag_dimensions_cm", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "product_specifications", "bag_material", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "product_specifications", "bag_details", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "product_patterns", "source_key", "TEXT DEFAULT NULL")
+    _ensure_column(cur, "product_patterns", "source_hash", "TEXT NOT NULL DEFAULT ''")
     cur.execute("CREATE INDEX IF NOT EXISTS ix_pieces_prod_num ON piece_barcodes(production_number)")
     cur.execute("CREATE INDEX IF NOT EXISTS ix_raw_materials_section ON raw_materials(section_slug)")
+    cur.execute("CREATE INDEX IF NOT EXISTS ix_patterns_source_key ON product_patterns(model_code, source_key)")
     conn.commit()
 
     # Seed default 4 product categories idempotently

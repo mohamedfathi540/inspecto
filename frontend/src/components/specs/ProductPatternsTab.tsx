@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Download,
   Printer,
+  RefreshCw,
   RotateCcw,
   Scissors,
   Trash2,
@@ -14,6 +15,7 @@ import {
 import {
   deleteProductPattern,
   getProductPatterns,
+  triggerNestorPatternSync,
   uploadProductPattern,
 } from "@/api/specs";
 import { Can } from "@/components/auth/Can";
@@ -99,6 +101,22 @@ export function ProductPatternsTab({ modelCode, productName }: Props) {
     onError: (e: Error) => setErrMsg(e.message),
   });
 
+  const [syncNotice, setSyncNotice] = useState("");
+  const nestorSyncMut = useMutation({
+    mutationFn: () => triggerNestorPatternSync(),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["specs", "patterns", modelCode] });
+      const s = res.stats;
+      setSyncNotice(
+        isAr
+          ? `تمت المزامنة من Nestor: +${s.inserted} جديد، ${s.updated} محدث، -${s.deleted} محذوف`
+          : `Synced from Nestor: +${s.inserted} added, ${s.updated} updated, -${s.deleted} removed`
+      );
+      setErrMsg("");
+    },
+    onError: (e: Error) => setErrMsg(e.message),
+  });
+
   function handleSelectFile(f: File | undefined | null) {
     if (!f) return;
     if (!f.name.toLowerCase().endsWith(".svg") && f.type !== "image/svg+xml") {
@@ -169,10 +187,47 @@ export function ProductPatternsTab({ modelCode, productName }: Props) {
               : "Upload vector .svg cutting patterns for crisp zoomable display, A4 printing, and download."}
           </p>
         </div>
-        <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold">
-          {patterns.length} {isAr ? "باترون" : patterns.length === 1 ? "pattern" : "patterns"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Can permission="specs:manage">
+            <button
+              type="button"
+              onClick={() => nestorSyncMut.mutate()}
+              disabled={nestorSyncMut.isPending}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${nestorSyncMut.isPending ? "animate-spin" : ""}`}
+              />
+              <span>
+                {nestorSyncMut.isPending
+                  ? isAr
+                    ? "جاري المزامنة..."
+                    : "Syncing..."
+                  : isAr
+                    ? "مزامنة من Nestor"
+                    : "Sync from Nestor"}
+              </span>
+            </button>
+          </Can>
+          <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold">
+            {patterns.length} {isAr ? "باترون" : patterns.length === 1 ? "pattern" : "patterns"}
+          </span>
+        </div>
       </div>
+
+      {syncNotice && (
+        <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{syncNotice}</span>
+          <button
+            type="button"
+            onClick={() => setSyncNotice("")}
+            className="text-emerald-600 hover:text-emerald-900"
+            aria-label="Close"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Upload Form (specs:manage) */}
       <Can permission="specs:manage">

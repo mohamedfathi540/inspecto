@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     INITIAL_ADMIN_PASSWORD: Optional[str] = None
     INITIAL_ADMIN_FULL_NAME: str = "System Administrator"
 
+    # Nestor Live Pattern Sync
+    NESTOR_DB_PATH: str = "/root/Nestor/backend/data/nestor.db"
+    NESTOR_SYNC_ENABLED: bool = True
+    NESTOR_SYNC_INTERVAL_SECONDS: int = 10
+
     model_config = SettingsConfigDict(
         env_file=str(_ROOT_ENV),
         env_file_encoding="utf-8",

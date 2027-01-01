@@ -375,3 +375,20 @@ export async function deleteProductPattern(
   );
   return res.data;
 }
+
+export async function triggerNestorPatternSync(): Promise<{
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  stats: {
+    nestorPatterns: number;
+    syncedModels: number;
+    inserted: number;
+    updated: number;
+    deleted: number;
+    unchanged: number;
+    unmappedProducts: string[];
+  };
+}> {
+  const res = await apiClient.post("/v1/specs/nestor-sync");
+  return res.data;
+}
